@@ -1,10 +1,44 @@
 import "server-only";
 import { BOOKING_CONFIG, reservationHoldMinutes } from "./constants";
-import { getStaySettings } from "@/lib/stay-settings";
+import { getFreshStaySettings as getStaySettings } from "@/lib/stay-settings";
 import { SupabasePricingRepository } from "@/lib/supabase/repositories/pricing-repository";
 import { ReservationService } from "@/lib/supabase/services/reservation-service";
-import { DEFAULT_MINIMUM_ADVANCE_DAYS } from "./minimum-advance-days";
+import { DEFAULT_MINIMUM_ADVANCE_DAYS, normalizeMinimumAdvanceDays } from "./minimum-advance-days";
+import { createAdminClient } from "@/lib/supabase/admin";
+
+// Calendar requests only need stay rules, not options, promotions or every price.
+export async function getAvailabilityRules() {
+  const fallback = { minimumNights: BOOKING_CONFIG.minimumNights, maximumNights: BOOKING_CONFIG.maximumNights, minimumAdvanceDays: DEFAULT_MINIMUM_ADVANCE_DAYS };
+  if (!process.env.SUPABASE_SERVICE_ROLE_KEY && !process.env.SUPABASE_SERVICE_KEY) return fallback;
+  try {
+    const { data, error } = await createAdminClient().from("settings").select("key,value").in("key", ["minimum_nights", "maximum_nights", "reservation_workflow"]);
+    if (error) throw error;
+    const value = (key: string) => data?.find(row => row.key === key)?.value;
+    const rule = (key: string, defaultValue: number) => {
+      const item = value(key);
+      return item && typeof item === "object" && typeof item.value === "number" ? item.value : defaultValue;
+    };
+    const workflow = value("reservation_workflow");
+    return {
+      minimumNights: rule("minimum_nights", fallback.minimumNights),
+      maximumNights: rule("maximum_nights", fallback.maximumNights),
+      minimumAdvanceDays: normalizeMinimumAdvanceDays(workflow && typeof workflow === "object" ? workflow.minimumAdvanceDays : undefined),
+    };
+  } catch {
+    console.warn("availability_rules_fallback");
+    return fallback;
+  }
+}
 export async function getPublicPricingConfig() {
+  if (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY) {
+    try {
+      return await new SupabasePricingRepository().getConfig();
+    } catch (error) {
+      console.warn("public_pricing_fallback", {
+        code: error instanceof Error ? error.message : "UNKNOWN",
+      });
+    }
+  }
   const times = await getStaySettings(),
     fallback = {
       ...BOOKING_CONFIG,
@@ -27,19 +61,7 @@ export async function getPublicPricingConfig() {
                 : item.amount,
         })),
     };
-  if (
-    !process.env.SUPABASE_SERVICE_ROLE_KEY &&
-    !process.env.SUPABASE_SERVICE_KEY
-  )
-    return fallback;
-  try {
-    return await new SupabasePricingRepository().getConfig();
-  } catch (error) {
-    console.warn("public_pricing_fallback", {
-      code: error instanceof Error ? error.message : "UNKNOWN",
-    });
-    return fallback;
-  }
+  return fallback;
 }
 export async function calculateServerPrice(
   checkIn: string,

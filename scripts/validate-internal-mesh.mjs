@@ -16,7 +16,7 @@ const errors = [];
 
 function routeExists(href) {
   const segments = href.split("#")[0].split("?")[0].split("/").filter(Boolean);
-  let directory = appRoot;
+  let directory = /^[a-z]{2}$/.test(segments[0] ?? "") ? appRoot : join(appRoot, "(site)");
   for (const segment of segments) {
     const exact = join(directory, segment);
     if (existsSync(exact) && statSync(exact).isDirectory()) {

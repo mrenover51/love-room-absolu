@@ -18,8 +18,8 @@ check("security","En-têtes de sécurité",/Content-Security-Policy/.test(conten
 check("security","Secrets ignorés",/\.env\*/.test(content(".gitignore")),".gitignore");
 check("accessibility","Lint accessibilité",/eslint-config-next/.test(content("package.json")),"eslint-config-next");
 check("responsive","Points de rupture responsifs",source.some(f=>/\b(sm|md|lg|xl):/.test(readFileSync(f,"utf8"))),"Tailwind responsive");
-check("pwa","PWA hors-ligne",has("app/manifest.ts")&&has("public/sw.js")&&has("app/offline/page.tsx"),"manifest + service worker + offline");
-check("errors","Fallback global",has("app/error.tsx")&&has("app/global-error.tsx"),"Error boundaries accessibles");
+check("pwa","PWA hors-ligne",has("app/manifest.ts")&&has("public/sw.js")&&has("app/(site)/offline/page.tsx"),"manifest + service worker + offline");
+check("errors","Fallback global",has("app/(site)/error.tsx")&&has("app/global-error.tsx"),"Error boundaries accessibles");
 check("monitoring","Instrumentation serveur",has("instrumentation.ts")&&has("app/api/health/route.ts"),"onRequestError + health");
 check("backup","Sauvegarde et restauration",has("scripts/backup-supabase.ps1")&&has("scripts/restore-supabase.ps1"),"pg_dump/pg_restore");
 for(const [name,needle] of [["Supabase","SUPABASE_SERVICE_ROLE_KEY"],["Stripe","STRIPE_WEBHOOK_SECRET"],["Resend","RESEND_API_KEY"],["iCal","BOOKING_ICAL_URL"],["Google","GOOGLE_BUSINESS_CLIENT_ID"]])check("integrations",name,content(".env.example").includes(needle),`${needle} documenté`,"external");

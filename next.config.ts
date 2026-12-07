@@ -30,7 +30,7 @@ const securityHeaders = [
   },
   {
     key: "Referrer-Policy",
-    value: "strict-origin-when-cross-origin",
+    value: "strict-origin",
   },
   {
     key: "Permissions-Policy",
@@ -65,7 +65,9 @@ if (!isDev) {
 }
 
 const nextConfig: NextConfig = {
+  experimental: { globalNotFound: true },
   compress: true,
+  outputFileTracingRoot: process.cwd(),
   poweredByHeader: false,
   trailingSlash: false,
 

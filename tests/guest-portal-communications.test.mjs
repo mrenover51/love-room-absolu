@@ -20,7 +20,7 @@ const communications = read("lib/guest-portal/communications.ts");
 const webhook = read("app/api/stripe/webhook/route.ts");
 const ical = read("lib/calendar/sync.ts");
 const outbound = read("lib/calendar/outbound-export.ts");
-const portal = read("app/mon-sejour/[token]/page.tsx");
+const portal = read("app/(site)/mon-sejour/[token]/page.tsx");
 const base = {
   checkIn: "2026-09-25",
   status: "confirmed",

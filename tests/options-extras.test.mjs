@@ -22,7 +22,7 @@ test("le catalogue existant est étendu sans table parallèle", () => {
 });
 
 test("les mutations d'options exigent un administrateur", () => {
-  const actions = read("app/admin/actions.ts");
+  const actions = read("app/(site)/admin/actions.ts");
   for (const action of ["saveOption", "deleteOption"]) {
     const start = actions.indexOf(`function ${action}`);
     const body = actions.slice(start, start + 500);
@@ -57,7 +57,7 @@ test("la réservation conserve un instantané des options choisies", () => {
 });
 
 test("l'administration expose le CRUD et le détail des options", () => {
-  const page = read("app/admin/options/page.tsx");
+  const page = read("app/(site)/admin/options/page.tsx");
   for (const feature of [
     "Options & Extras",
     "Prix TTC",
@@ -67,7 +67,7 @@ test("l'administration expose le CRUD et le détail des options", () => {
     "deleteOption",
   ])
     assert.ok(page.includes(feature), feature);
-  const detail = read("app/admin/reservations/[id]/page.tsx");
+  const detail = read("app/(site)/admin/reservations/[id]/page.tsx");
   assert.match(detail, /Options choisies/);
   assert.match(detail, /Total options/);
 });

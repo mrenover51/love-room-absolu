@@ -37,7 +37,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const content = route in editorial[locale] ? editorial[locale][route as EditorialPage] : null;
   const description=content?.meta ?? `${title} — ${dictionaries[locale].description}`;
   const indexable = isIndexableTranslatedRoute(route);
-  return { title: `${title} | Absolu`, description, alternates: { canonical, ...(indexable ? { languages: { ...localeAlternates(route), "x-default": `${siteConfig.url}${localizedPath("fr", route)}` } } : {}) }, robots: indexable ? { index: true, follow: true } : { index: false, follow: true }, openGraph:{type:"website",locale,url:canonical,title:`${title} | Absolu`,description,siteName:siteConfig.commercialName,images:[{url:`${siteConfig.url}/opengraph-image`,width:1200,height:630,alt:title}]},twitter:{card:"summary_large_image",title:`${title} | Absolu`,description,images:[`${siteConfig.url}/opengraph-image`]} };
+  return { metadataBase: new URL(siteConfig.url), title: `${title} | Absolu`, description, alternates: { canonical, ...(indexable ? { languages: { ...localeAlternates(route), "x-default": `${siteConfig.url}${localizedPath("fr", route)}` } } : {}) }, robots: indexable ? { index: true, follow: true } : { index: false, follow: true }, openGraph:{type:"website",locale,url:canonical,title:`${title} | Absolu`,description,siteName:siteConfig.commercialName,images:[{url:`${siteConfig.url}/opengraph-image`,width:1200,height:630,alt:title}]},twitter:{card:"summary_large_image",title:`${title} | Absolu`,description,images:[`${siteConfig.url}/opengraph-image`]} };
 }
 
 export default async function LocalizedSection({ params }: { params: Promise<{ locale: string; section: string }> }) {

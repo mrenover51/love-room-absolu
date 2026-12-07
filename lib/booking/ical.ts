@@ -1,7 +1,7 @@
 import "server-only";
 import ICAL from "ical.js";
 import type { DateRange } from "./types";
-import { getCalendarSourceDefinitions } from "@/lib/calendar/sources";
+
 
 export type CalendarSource = "booking" | "airbnb";
 export type ExternalCalendarEvent = DateRange & {
@@ -12,9 +12,6 @@ export type ExternalCalendarEvent = DateRange & {
   cancelled: boolean;
 };
 export type CalendarSyncStatus = "ok" | "not_configured" | "error";
-type CachedCalendar = { expiresAt: number; events: ExternalCalendarEvent[] };
-const cache = new Map<CalendarSource, CachedCalendar>();
-const CACHE_MS = 15 * 60_000;
 
 function calendarDate(value: ICAL.Time) {
   return `${String(value.year).padStart(4, "0")}-${String(value.month).padStart(2, "0")}-${String(value.day).padStart(2, "0")}`;
@@ -65,62 +62,6 @@ export function parseIcal(
     unique.set(key, event);
   }
   return [...unique.values()];
-}
-
-async function fetchCalendar(source: CalendarSource, url: string) {
-  const previous = cache.get(source);
-  if (previous && previous.expiresAt > Date.now())
-    return { events: previous.events, status: "ok" as const };
-  try {
-    const response = await fetch(url, {
-      cache: "no-store",
-      signal: AbortSignal.timeout(8_000),
-      headers: { accept: "text/calendar" },
-    });
-    if (!response.ok) throw new Error(`HTTP_${response.status}`);
-    const events = parseIcal(await response.text(), source);
-    cache.set(source, { expiresAt: Date.now() + CACHE_MS, events });
-    return { events, status: "ok" as const };
-  } catch (error) {
-    console.warn("ical_sync_failed", {
-      source,
-      code: error instanceof Error ? error.message.slice(0, 40) : "UNKNOWN",
-    });
-    return { events: previous?.events ?? [], status: "error" as const };
-  }
-}
-
-export async function getExternalCalendarData() {
-  const definitions = await getCalendarSourceDefinitions();
-  const results = await Promise.all(
-    definitions.map(async ({ source, url }) =>
-      url
-        ? fetchCalendar(source, url)
-        : { events: [], status: "not_configured" as const },
-    ),
-  );
-  const events = [
-    ...new Map(
-      results
-        .flatMap((result) => result.events)
-        .map((event) => [
-          `${event.source}:${event.start}:${event.end}:${event.uid}`,
-          event,
-        ]),
-    ).values(),
-  ];
-  return {
-    events,
-    statuses: { booking: results[0].status, airbnb: results[1].status },
-    synchronizedAt: new Date().toISOString(),
-  };
-}
-
-export async function getExternalOccupiedRanges() {
-  return (await getExternalCalendarData()).events.map(({ start, end }) => ({
-    start,
-    end,
-  }));
 }
 
 function escapeIcal(value: string) {

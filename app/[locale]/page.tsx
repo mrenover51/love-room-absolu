@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   const { locale } = await params;
   if (!isLocale(locale)) return {};
   const d = dictionaries[locale], url = `${siteConfig.url}/${locale}`;
-  return { title: d.title, description: d.description, alternates: { canonical: url, languages: { ...localeAlternates("home"), "x-default": `${siteConfig.url}/fr` } }, openGraph: { type: "website", locale, alternateLocale: locales.filter((item) => item !== locale), url, title: d.title, description: d.description, images: [{ url: `${siteConfig.url}/opengraph-image`, width: 1200, height: 630, alt: d.hero }] }, twitter: { card: "summary_large_image", title: d.title, description: d.description, images: [`${siteConfig.url}/opengraph-image`] } };
+  return { metadataBase: new URL(siteConfig.url), title: d.title, description: d.description, alternates: { canonical: url, languages: { ...localeAlternates("home"), "x-default": `${siteConfig.url}/fr` } }, openGraph: { type: "website", locale, alternateLocale: locales.filter((item) => item !== locale), url, title: d.title, description: d.description, images: [{ url: `${siteConfig.url}/opengraph-image`, width: 1200, height: 630, alt: d.hero }] }, twitter: { card: "summary_large_image", title: d.title, description: d.description, images: [`${siteConfig.url}/opengraph-image`] } };
 }
 
 export default async function InternationalHome({ params }: { params: Promise<{ locale: string }> }) {

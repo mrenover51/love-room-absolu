@@ -6,7 +6,7 @@ const read = (file) => readFileSync(file, "utf8");
 
 test("le rapport financier reste authentifié et fondé sur les écritures", () => {
   const report = read("app/api/admin/reports/financial/route.ts");
-  const page = read("app/admin/rapports/page.tsx");
+  const page = read("app/(site)/admin/rapports/page.tsx");
   assert.match(report, /isAdminRequest/);
   assert.match(report, /subtotal,extras_total,taxes,total/);
   assert.match(page, /Taxes collectées/);
@@ -21,8 +21,8 @@ test("les exports financiers neutralisent les formules CSV", () => {
 });
 
 test("le CRM conserve notes, anniversaire et fidélité", () => {
-  const page = read("app/admin/clients/[id]/page.tsx");
-  const action = read("app/admin/clients/[id]/actions.ts");
+  const page = read("app/(site)/admin/clients/[id]/page.tsx");
+  const action = read("app/(site)/admin/clients/[id]/actions.ts");
   for (const field of [
     "private_notes",
     "birthday",

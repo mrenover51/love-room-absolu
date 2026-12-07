@@ -3,15 +3,13 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { Header } from "@/components/layout/header";
 import { Footer } from "@/components/layout/footer";
-import { BookingFlow } from "@/components/reservation/booking-flow";
+import { ReservationEngine } from "@/components/reservation/reservation-engine";
 import { dictionaries, isLocale, locales } from "@/lib/i18n/config";
 import { getUiDictionary } from "@/lib/i18n/ui";
 import { localeAlternates, localizedPath } from "@/lib/i18n/routing";
 import { siteConfig } from "@/lib/site-config";
-import { getPublicPricingConfig } from "@/lib/booking/server-pricing";
-import { getReservationWorkflowSettings } from "@/lib/booking/workflow-settings";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 300;
 export function generateStaticParams() { return locales.map((locale) => ({ locale })); }
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }): Promise<Metadata> {
@@ -22,10 +20,6 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return { title: `${title} | Absolu`, description, alternates: { canonical, languages: { ...localeAlternates("reservation"), "x-default": `${siteConfig.url}/fr/reservation` } },openGraph:{type:"website",locale,url:canonical,title:`${title} | Absolu`,description,siteName:siteConfig.commercialName,images:[{url:`${siteConfig.url}/opengraph-image`,width:1200,height:630,alt:title}]},twitter:{card:"summary_large_image",title:`${title} | Absolu`,description,images:[`${siteConfig.url}/opengraph-image`]} };
 }
 
-async function ReservationEngine({ locale }: { locale: (typeof locales)[number] }) {
-  const [pricingConfig, workflow] = await Promise.all([getPublicPricingConfig(), getReservationWorkflowSettings()]);
-  return <BookingFlow pricingConfig={pricingConfig} bookingMode={workflow.mode} locale={locale}/>;
-}
 
 export default async function LocalizedReservation({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;

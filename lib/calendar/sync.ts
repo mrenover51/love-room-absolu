@@ -91,7 +91,7 @@ async function assertPublicDns(rawUrl: string) {
     throw new Error("ICAL_URL_DNS_FORBIDDEN");
 }
 
-export async function downloadCalendar(rawUrl: string, source: CalendarSource) {
+async function downloadCalendarOnce(rawUrl: string, source: CalendarSource) {
   const url = validateCalendarUrl(rawUrl);
   await assertPublicDns(url);
   const response = await fetch(url, {
@@ -103,10 +103,21 @@ export async function downloadCalendar(rawUrl: string, source: CalendarSource) {
       "user-agent": "LoveRoomAbsolu-ChannelManager/1.0",
     },
   });
-  if (!response.ok) throw new Error(`ICAL_HTTP_${response.status}`);
+  if (!response.ok) { await response.body?.cancel(); throw new Error(`ICAL_HTTP_${response.status}`); }
   const length = Number(response.headers.get("content-length") ?? 0);
-  if (length > MAX_ICAL_BYTES) throw new Error("ICAL_TOO_LARGE");
-  const content = await response.text();
+  if (length > MAX_ICAL_BYTES) { await response.body?.cancel(); throw new Error("ICAL_TOO_LARGE"); }
+  const reader = response.body?.getReader();
+  if (!reader) throw new Error("ICAL_EMPTY_BODY");
+  const chunks: Uint8Array[] = []; let bytes = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read(); if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_ICAL_BYTES) { await reader.cancel(); throw new Error("ICAL_TOO_LARGE"); }
+      chunks.push(value);
+    }
+  } finally { reader.releaseLock(); }
+  const content = Buffer.concat(chunks).toString("utf8");
   if (new TextEncoder().encode(content).byteLength > MAX_ICAL_BYTES)
     throw new Error("ICAL_TOO_LARGE");
   if (
@@ -119,6 +130,13 @@ export async function downloadCalendar(rawUrl: string, source: CalendarSource) {
   return events;
 }
 
+const downloads = new Map<string, ReturnType<typeof downloadCalendarOnce>>();
+export async function downloadCalendar(rawUrl: string, source: CalendarSource) {
+  const key = createHash("sha256").update(rawUrl).digest("hex");
+  const previous = downloads.get(key); if (previous) return (await previous).map(event=>({...event,source}));
+  const task = downloadCalendarOnce(rawUrl, source); downloads.set(key, task);
+  try { return (await task).map(event=>({...event,source})); } finally { downloads.delete(key); }
+}
 const externalReference = (source: CalendarSource, uid: string) =>
   `EXT-${source.slice(0, 3).toUpperCase()}-${createHash("sha256").update(uid).digest("hex").slice(0, 12).toUpperCase()}`;
 async function recordNotification(
@@ -127,10 +145,11 @@ async function recordNotification(
   message: string,
 ) {
   const db = createAdminClient();
-  await db.from("notifications").insert({ kind, title, message });
+  const dedupe_key = createHash("sha256").update(`${new Date().toISOString().slice(0,10)}:${kind}:${message}`).digest("hex");
+  await db.from("notifications").upsert({ kind, title, message, dedupe_key },{onConflict:"dedupe_key",ignoreDuplicates:true});
 }
 
-export async function syncExternalCalendar(
+async function syncExternalCalendarOnce(
   source: CalendarSource,
   url: string,
   trigger: SyncTrigger = "api",
@@ -193,7 +212,7 @@ export async function syncExternalCalendar(
       url_fingerprint: createHash("sha256").update(url).digest("hex"),
       duration_ms: result.durationMs,
     });
-    await recordNotification(
+    if (result.imported || result.updated || result.cancelled || result.conflicts || result.suspicious) await recordNotification(
       "success",
       "Synchronisation rÃ©ussie",
       `${source} : ${incoming.length} rÃ©servation(s) traitÃ©e(s).`,
@@ -255,6 +274,14 @@ export async function syncExternalCalendar(
       error: message,
     };
   }
+}
+
+const synchronizations = new Map<string, Promise<SyncResult>>();
+export async function syncExternalCalendar(source: CalendarSource, url: string, trigger: SyncTrigger = "api") {
+  const key = `${source}:${createHash("sha256").update(url).digest("hex")}`;
+  const previous = synchronizations.get(key); if (previous) return previous;
+  const task = syncExternalCalendarOnce(source, url, trigger); synchronizations.set(key, task);
+  try { return await task; } finally { synchronizations.delete(key); }
 }
 
 export async function syncAllCalendars(trigger: SyncTrigger = "sync-all") {

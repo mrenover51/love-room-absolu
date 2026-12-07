@@ -51,6 +51,10 @@ export async function POST(request: Request) {
       const id = session.metadata?.reservation_id;
       if (!id || session.payment_status !== "paid")
         throw new Error("INVALID_SESSION");
+      const approvedRequestId = session.metadata?.reservation_request_id;
+      if (!approvedRequestId) throw new Error("MANUAL_APPROVAL_REQUIRED");
+      const {data:approved,error:approvalError}=await db.from("reservation_requests").select("id,verified_at,verified_by").eq("id",approvedRequestId).eq("reservation_id",id).in("statut",["pending_payment","confirmed"]).maybeSingle();
+      if(approvalError || !approved?.verified_at || !approved.verified_by) throw new Error("MANUAL_APPROVAL_REQUIRED");
       const changed = await payments.confirm(
         id,
         session.id,

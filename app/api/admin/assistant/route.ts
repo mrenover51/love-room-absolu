@@ -6,13 +6,18 @@ import {
   type InsightReservation,
 } from "@/lib/ai/admin-insights";
 import { OpenAIResponsesProvider } from "@/lib/ai/openai-provider";
+import { allowAssistantRequest, readBoundedJson } from "@/lib/security/assistant-guard";
+export const maxDuration = 20;
 
 const input = z.object({ query: z.string().trim().min(2).max(500) });
 
 export async function POST(request: Request) {
   if (!(await isAdminRequest()))
     return Response.json({ error: "Non autorisé" }, { status: 401 });
-  const parsed = input.safeParse(await request.json().catch(() => null));
+  try {
+    if (!await allowAssistantRequest(request)) return Response.json({ error: "Limite atteinte." }, { status: 429, headers: { "Retry-After": "60", "Cache-Control": "no-store" } });
+  } catch { return Response.json({ error: "Analyse indisponible" }, { status: 503 }); }
+  const parsed = input.safeParse(await readBoundedJson(request).catch(() => null));
   if (!parsed.success)
     return Response.json({ error: "Question invalide" }, { status: 400 });
   const { data, error } = await createAdminClient()

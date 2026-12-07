@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
+import {analyticsPath,analyticsReferrer,analyticsMetadata} from "@/lib/analytics/privacy";
 import { localeFromPathname, localizedPath } from "@/lib/i18n/routing";
 import { getUiDictionary } from "@/lib/i18n/ui";
 
@@ -31,6 +32,8 @@ export function ConsentManager() {
   function apply(value: Consent) {
     setSettings(value);
     localStorage.setItem("absolu-consent", JSON.stringify(value));
+    const gaId=process.env.NEXT_PUBLIC_GA_ID;
+    if(gaId) (window as unknown as Record<string,unknown>)[`ga-disable-${gaId}`]=!value.analytics || /\/(?:mon-sejour|admin)(?:\/|$)|\/reservation\/(?:succes|confirmation)/.test(location.pathname);
     if (value.analytics) {
       const ga = process.env.NEXT_PUBLIC_GA_ID;
       const plausible = process.env.NEXT_PUBLIC_PLAUSIBLE_DOMAIN;
@@ -42,14 +45,18 @@ export function ConsentManager() {
             window.dataLayer?.push(args);
           };
         window.gtag("js", new Date());
-        window.gtag("config", ga, { anonymize_ip: true });
+        window.gtag("set", {page_location:location.origin+analyticsPath(location.pathname),page_referrer:analyticsReferrer(document.referrer)??"",send_page_view:false});
+        window.gtag("config", ga, { anonymize_ip: true,send_page_view:false,allow_google_signals:false });
         loadScript(
           `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(ga)}`,
           "absolu-ga",
         );
       }
-      if (plausible)
-        loadScript("https://plausible.io/js/script.js", "absolu-plausible");
+      if (plausible) window.plausible=(event,options)=>{
+        let allowed=false;try{allowed=Boolean(JSON.parse(localStorage.getItem("absolu-consent")??"{}").analytics)}catch{}
+        if(!allowed)return;
+        void fetch("https://plausible.io/api/event",{method:"POST",headers:{"content-type":"application/json"},referrerPolicy:"no-referrer",keepalive:true,body:JSON.stringify({name:event,url:location.origin+analyticsPath(location.pathname),domain:plausible,referrer:analyticsReferrer(document.referrer),props:analyticsMetadata(options?.props)})}).catch(()=>undefined);
+      };
     }
     if (value.marketing && process.env.NEXT_PUBLIC_META_PIXEL_ID) {
       loadScript(
@@ -75,6 +82,17 @@ export function ConsentManager() {
       }
     });
   }, []);
+
+  useEffect(()=>{
+    const ga=process.env.NEXT_PUBLIC_GA_ID;
+    const sensitive=/\/(?:mon-sejour|admin)(?:\/|$)|\/reservation\/(?:succes|confirmation)/.test(pathname);
+    if(ga) (window as unknown as Record<string,unknown>)[`ga-disable-${ga}`]=!settings.analytics||sensitive;
+    if(settings.analytics){
+      window.gtag?.("set",{page_location:location.origin+analyticsPath(pathname),page_referrer:analyticsReferrer(document.referrer)??""});
+      if(!sensitive)window.gtag?.("event","page_view",{page_location:location.origin+analyticsPath(pathname),page_referrer:analyticsReferrer(document.referrer)??""});
+      window.plausible?.("pageview");
+    }
+  },[pathname,settings.analytics]);
 
   if (!open) {
     return (

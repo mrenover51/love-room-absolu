@@ -1,45 +1,9 @@
 "use client";
 import { useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { queueAnalytics } from "@/lib/analytics/transport";
 const thresholds = [25, 50, 75, 100];
-function consent() {
-  try {
-    return Boolean(
-      JSON.parse(localStorage.getItem("absolu-consent") ?? "{}").analytics,
-    );
-  } catch {
-    return false;
-  }
-}
-function session() {
-  let id = sessionStorage.getItem("absolu-analytics-session");
-  if (!id) {
-    id = crypto.randomUUID();
-    sessionStorage.setItem("absolu-analytics-session", id);
-  }
-  return id;
-}
-function send(event: string, data: Record<string, unknown> = {}) {
-  if (!consent()) return;
-  const body = JSON.stringify({
-      sessionId: session(),
-      event,
-      path: location.pathname,
-      referrer: document.referrer || undefined,
-      ...data,
-    }),
-    sent = navigator.sendBeacon?.(
-      "/api/analytics/event",
-      new Blob([body], { type: "application/json" }),
-    );
-  if (!sent)
-    void fetch("/api/analytics/event", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body,
-      keepalive: true,
-    });
-}
+const send = queueAnalytics;
 export function FirstPartyTracker() {
   const pathname = usePathname();
   useEffect(() => {

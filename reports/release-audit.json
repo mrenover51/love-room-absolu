@@ -1,6 +1,6 @@
 {
   "version": "1.0.0",
-  "generatedAt": "2026-09-24T16:50:46.963Z",
+  "generatedAt": "2026-12-07T22:07:51.134Z",
   "status": "pass",
   "summary": {
     "passed": 16,
@@ -138,7 +138,7 @@
   ],
   "largestSources": [
     {
-      "file": "app/love-room/[ville]/page.tsx",
+      "file": "app/(site)/love-room/[ville]/page.tsx",
       "bytes": 32766
     },
     {
@@ -150,7 +150,7 @@
       "bytes": 27267
     },
     {
-      "file": "app/l-art-de-recevoir/page.tsx",
+      "file": "app/(site)/l-art-de-recevoir/page.tsx",
       "bytes": 23187
     },
     {
@@ -158,11 +158,11 @@
       "bytes": 22745
     },
     {
-      "file": "app/experiences-romantiques/[intention]/page.tsx",
+      "file": "app/(site)/experiences-romantiques/[intention]/page.tsx",
       "bytes": 19517
     },
     {
-      "file": "app/notre-histoire/page.tsx",
+      "file": "app/(site)/notre-histoire/page.tsx",
       "bytes": 19057
     },
     {
@@ -171,11 +171,11 @@
     },
     {
       "file": "components/assistant/booking-assistant.tsx",
-      "bytes": 16971
+      "bytes": 17212
     },
     {
-      "file": "app/admin/synchronisation/page.tsx",
-      "bytes": 16264
+      "file": "app/(site)/admin/synchronisation/page.tsx",
+      "bytes": 16260
     },
     {
       "file": "components/reservation/booking-flow.tsx",
@@ -186,16 +186,16 @@
       "bytes": 15012
     },
     {
+      "file": "components/admin/admin-calendar.tsx",
+      "bytes": 14879
+    },
+    {
       "file": "lib/restaurants/restaurants.ts",
       "bytes": 14807
     },
     {
       "file": "lib/i18n/booking.ts",
       "bytes": 14493
-    },
-    {
-      "file": "components/admin/admin-calendar.tsx",
-      "bytes": 14259
     }
   ],
   "limitations": [

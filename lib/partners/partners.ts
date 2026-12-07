@@ -1,4 +1,6 @@
 import { createAdminClient } from "@/lib/supabase/admin";
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 
 export const partnerCategories = {
   restaurant: "Restaurants partenaires",
@@ -42,7 +44,7 @@ export const authorityScore = (
   partner.local_relevance +
   partner.editorial_quality +
   partner.reciprocal_bonus;
-export async function getPublishedPartners() {
+async function loadPublishedPartners() {
   try {
     const { data, error } = await createAdminClient()
       .from("partners")
@@ -57,6 +59,7 @@ export async function getPublishedPartners() {
     return [];
   }
 }
+export const getPublishedPartners = cache(unstable_cache(loadPublishedPartners, ["published-partners-v1"], { revalidate: 300, tags: ["published-partners"] }));
 export async function getPartner(slug: string) {
   return (await getPublishedPartners()).find(
     (partner) => partner.slug === slug,

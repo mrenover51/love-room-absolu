@@ -1,4 +1,6 @@
 import "server-only";
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { createClient } from "@supabase/supabase-js";
 export const reviewCriteria = [
   "cleanliness",
@@ -54,7 +56,7 @@ function client() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 }
-export async function getPublishedReviews() {
+async function loadPublishedReviews() {
   const db = client();
   if (!db) return [] as PublishedReview[];
   const { data, error } = await db
@@ -72,6 +74,7 @@ export async function getPublishedReviews() {
     overall_rating: Number(item.overall_rating),
   })) as PublishedReview[];
 }
+export const getPublishedReviews = cache(unstable_cache(loadPublishedReviews, ["published-reviews-v1"], { revalidate: 300, tags: ["published-reviews"] }));
 export async function getPublishedReview(slug: string) {
   return (await getPublishedReviews()).find((item) => item.slug === slug);
 }

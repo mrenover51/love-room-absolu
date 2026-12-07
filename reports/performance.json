@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-09-24",
+  "generatedAt": "2026-12-07",
   "status": "pass",
   "checks": {
     "optimizedImageBudget": true,
@@ -9,8 +9,8 @@
     "heroPreloadsLimited": true
   },
   "inventory": {
-    "sourceFiles": 276,
-    "clientBoundaries": 61,
+    "sourceFiles": 283,
+    "clientBoundaries": 65,
     "images": 32,
     "optimizedImages": 18,
     "eagerImages": 20,

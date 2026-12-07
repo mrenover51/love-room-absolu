@@ -49,8 +49,7 @@ export function AdminSidebar() {
               ? pathname.startsWith(href)
               : pathname.startsWith(href);
         return (
-          <Link
-            key={href}
+          <Link prefetch={false}             key={href}
             href={href}
             aria-current={active ? "page" : undefined}
             className={`flex min-h-11 shrink-0 items-center gap-3 rounded-xl px-4 py-3 text-sm transition ${active ? "bg-[#C9A86A]/15 text-[#E5C98E] ring-1 ring-[#C9A86A]/30" : "text-white/55 hover:bg-white/5 hover:text-white"}`}

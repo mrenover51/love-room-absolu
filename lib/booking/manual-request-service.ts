@@ -12,6 +12,7 @@ import {
 import { stripeProvider } from "@/lib/stripe/stripe-provider";
 import type { PriceBreakdown } from "./types";
 import type { ReservationRequestInput } from "./validation";
+import { verifyBeforeApproval, type ApprovalVerification } from "./approval-verification";
 
 type RequestRow = {
   id: string;
@@ -141,7 +142,8 @@ export async function createManualReservationRequest(
   return { id: data.id, status: "new", totalAmount: pricing.totalAmount };
 }
 
-export async function acceptManualReservationRequest(id: string) {
+export async function acceptManualReservationRequest(id: string, verification: ApprovalVerification) {
+  await verifyBeforeApproval(id, verification);
   const db = createAdminClient(),
     { data: existing, error: readError } = await db
       .from("reservation_requests")
@@ -169,13 +171,11 @@ export async function acceptManualReservationRequest(id: string) {
     .select("id")
     .maybeSingle();
   if (!claimed) throw new Error("RESERVATION_REQUEST_ALREADY_PROCESSED");
-  const settings = await getReservationWorkflowSettings(),
-    expiresAt = new Date(
-      Date.now() + settings.paymentExpirationHours * 3_600_000,
-    ).toISOString(),
-    repository = new SupabaseReservationRepository();
+  const repository = new SupabaseReservationRepository();
   let reservationId: string | undefined;
   try {
+    const settings = await getReservationWorkflowSettings();
+    const expiresAt = new Date(Date.now()+settings.paymentExpirationHours*3_600_000).toISOString();
     reservationId = await repository.create({
       reference: reference(),
       checkIn: row.date_arrivee,
@@ -188,6 +188,7 @@ export async function acceptManualReservationRequest(id: string) {
       message: row.message ?? undefined,
       expiresAt,
       pricing: stored.pricing,
+      approvalRequestId: id,
     });
     const reservation = {
       id: reservationId,
@@ -200,7 +201,7 @@ export async function acceptManualReservationRequest(id: string) {
       row.email,
       row.id,
     );
-    const { error } = await db
+    const { data: linked, error } = await db
       .from("reservation_requests")
       .update({
         statut: "pending_payment",
@@ -210,8 +211,8 @@ export async function acceptManualReservationRequest(id: string) {
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
-      .eq("statut", "accepted");
-    if (error) throw new Error("RESERVATION_REQUEST_UPDATE_FAILED");
+      .eq("statut", "accepted").select("id").maybeSingle();
+    if (error || !linked) throw new Error("RESERVATION_REQUEST_UPDATE_FAILED");
     await safelyEmail("accepted", row, checkout.url);
     return checkout;
   } catch (error) {
@@ -275,7 +276,7 @@ export async function rejectManualReservationRequest(
         updated_at: new Date().toISOString(),
       })
       .eq("id", id)
-      .in("statut", ["new", "accepted"])
+      .eq("statut", "new")
       .select(
         "id,nom,prenom,email,telephone,date_arrivee,date_depart,adultes,options,prix_calcule,message,statut,reservation_id,stripe_checkout_url",
       )

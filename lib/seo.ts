@@ -28,6 +28,7 @@ export function pageMetadata({
   const socialImage = absoluteUrl(image);
 
   return {
+    metadataBase: new URL(siteConfig.url),
     title,
     description,
     alternates: {

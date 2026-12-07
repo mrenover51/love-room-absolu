@@ -94,7 +94,7 @@ export async function conciergeAnswer(query: string, context: Context = {}) {
   ) {
     intent = "booking";
     if (context.checkIn && context.checkOut) {
-      const availability = await getAvailabilityData(),
+      const availability = await getAvailabilityData(context.checkIn, context.checkOut),
         blocked = availability.ranges.some(
           (range) =>
             range.start < context.checkOut! && range.end > context.checkIn!,

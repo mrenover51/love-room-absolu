@@ -15,7 +15,7 @@ import {
 const read = (file) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8");
 const guestEmail = read("emails/templates/guest-communication.tsx");
 const legacyEmail = read("emails/templates/reservation-confirmation.tsx");
-const portal = read("app/mon-sejour/[token]/page.tsx");
+const portal = read("app/(site)/mon-sejour/[token]/page.tsx");
 const communications = read("lib/guest-portal/communications.ts");
 const pricing = read("lib/supabase/repositories/pricing-repository.ts");
 

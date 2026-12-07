@@ -1,8 +1,22 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "git": {
+    "deploymentEnabled": {
+      "optimisation-vercel": false
+    }
+  },
   "crons": [
-    { "path": "/api/cron/seo-audit", "schedule": "0 5 * * *" },
-    { "path": "/api/cron/sync-calendars", "schedule": "15 5 * * *" },
-    { "path": "/api/cron/expire-reservation-requests", "schedule": "15 5 * * *" }
+    {
+      "path": "/api/cron/seo-audit",
+      "schedule": "0 5 * * 1"
+    },
+    {
+      "path": "/api/cron/sync-calendars",
+      "schedule": "15 5 * * *"
+    },
+    {
+      "path": "/api/cron/expire-reservation-requests",
+      "schedule": "15 5 * * *"
+    }
   ]
 }

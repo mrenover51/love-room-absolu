@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 
 const read = (file) => readFileSync(file, "utf8");
-const preview = read("app/admin/parametres/experience-client/apercu/page.tsx");
-const settingsPage = read("app/admin/parametres/experience-client/page.tsx");
+const preview = read("app/(site)/admin/parametres/experience-client/apercu/page.tsx");
+const settingsPage = read("app/(site)/admin/parametres/experience-client/page.tsx");
 const emailTemplate = read("emails/templates/guest-communication.tsx");
 const emailDelivery = read("lib/email.tsx");
 const previewData = read("lib/guest-portal/email-preview.ts");
-const actions = read("app/admin/parametres/experience-client/actions.ts");
+const actions = read("app/(site)/admin/parametres/experience-client/actions.ts");
 const testButton = read("components/admin/guest-email-test-button.tsx");
 
 test("l’aperçu admin réutilise le template réel sans envoyer d’email", () => {

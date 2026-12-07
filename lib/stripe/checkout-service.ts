@@ -8,6 +8,7 @@ import { SupabaseReservationRepository } from "@/lib/supabase/repositories/reser
 import type { CreateReservationDto } from "@/lib/supabase/validators/reservation";
 import type { PriceBreakdown } from "@/lib/booking/types";
 import type { Locale } from "@/lib/i18n/config";
+import { MANUAL_APPROVAL_REQUIRED } from "@/lib/booking/workflow-settings";
 export class CheckoutService {
   constructor(
     private reservations = new ReservationService(),
@@ -21,6 +22,7 @@ export class CheckoutService {
     return { url: session.url, reference: reservation.reference };
   }
   async create(input: CreateReservationDto, locale: Locale = "fr") {
+    if (MANUAL_APPROVAL_REQUIRED) throw new Error("MANUAL_APPROVAL_REQUIRED");
     const reservation = await this.reservations.createReservation(input);
     try {
       return await this.createSession(reservation,input.email,undefined,locale);
