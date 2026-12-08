@@ -31,6 +31,7 @@ type ReservationRow = {
   source: string;
   guest_portal_token: string | null;
   reservation_options: Array<{ option_key: string; label: string }>;
+  reservation_communications?: Array<{ type: CommunicationType; sent_at: string | null }>;
 };
 
 export function communicationIsDue(
@@ -74,17 +75,27 @@ export async function processGuestCommunications(
 ) {
   const db = createAdminClient();
   const settings = await getGuestExperienceSettings();
-  let query = db
-    .from("reservations")
-    .select(
-      "id,reference,guest_first_name,guest_last_name,guest_email,guest_count,check_in,check_out,total,status,payment_status,source,guest_portal_token,reservation_options(option_key,label)",
-    );
-  if (only) query = query.eq("id", only.reservationId);
-  const { data, error } = await query;
-  if (error) throw error;
+  async function* candidates() {
+    let after: string | null = null;
+    do {
+      let ids: string[];
+      if (only) ids = [only.reservationId];
+      else {
+        const { data: page, error } = await db.rpc("guest_communication_candidates", {p_now:now.toISOString(),p_after:after,p_limit:100});
+        if(error) throw error;
+        ids = (page ?? []).map((item:{id:string})=>item.id);
+      }
+      if (!ids.length) return;
+      const {data,error} = await db.from("reservations").select("id,reference,guest_first_name,guest_last_name,guest_email,guest_count,check_in,check_out,total,status,payment_status,source,guest_portal_token,reservation_options(option_key,label),reservation_communications(type,sent_at)").eq("status", "confirmed").in("id",ids).order("id");
+      if(error) throw error;
+      for(const row of (data??[]) as ReservationRow[]) yield row;
+      after=ids.at(-1)!;
+      if(only || ids.length<100) return;
+    } while(true);
+  }
   const results = [];
 
-  for (const reservation of (data ?? []) as ReservationRow[]) {
+  for await (const reservation of candidates()) {
     if (
       !reservationAllowsAccess({
         status: reservation.status,
@@ -106,6 +117,9 @@ export async function processGuestCommunications(
         ];
 
     for (const type of types) {
+      // The atomic claim below still prevents concurrent sends. This read only
+      // avoids redundant upserts/claims for already completed deliveries.
+      if (!only?.force && reservation.reservation_communications?.some(item => item.type === type && item.sent_at !== null)) continue;
       const due =
         type === "confirmation" ||
         communicationIsDue(
@@ -139,8 +153,9 @@ export async function processGuestCommunications(
         .update({ status: "processing", updated_at: now.toISOString() })
         .eq("reservation_id", reservation.id)
         .eq("type", type);
+      if (only?.force) claim = claim.neq("status", "processing");
       if (!only?.force)
-        claim = claim.is("sent_at", null).in("status", ["pending", "failed"]);
+        claim = claim.is("sent_at", null).in("status", ["pending", "failed"]).or(`next_attempt_at.is.null,next_attempt_at.lte.${now.toISOString()}`);
       const { data: claimed } = await claim
         .select("id,attempt_count")
         .maybeSingle();
@@ -148,6 +163,7 @@ export async function processGuestCommunications(
 
       let keyboxCode: string | null = null;
       let communicationWarning: string | null = null;
+      try {
       if (type === "access_48h") {
         const { data: sensitive, error: codeError } = await db
           .from("reservations")
@@ -170,7 +186,6 @@ export async function processGuestCommunications(
         }
       }
 
-      try {
         const providerId = await sendGuestCommunication(
           {
             type,
@@ -195,6 +210,7 @@ export async function processGuestCommunications(
             googleReviewUrl: settings.googleReviewUrl,
           },
           reservation.guest_email,
+          only?.force ? `guest-${claimed.id}-manual-${crypto.randomUUID()}` : `guest-${claimed.id}`,
         );
         await db
           .from("reservation_communications")
@@ -213,6 +229,7 @@ export async function processGuestCommunications(
           .from("reservation_communications")
           .update({
             status: "failed",
+            next_attempt_at: new Date(now.getTime()+Math.min(3600,60*2**Math.min(claimed.attempt_count,6))*1000).toISOString(),
             error:
               sendError instanceof Error
                 ? sendError.message.slice(0, 500)

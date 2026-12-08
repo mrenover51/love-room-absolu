@@ -11,7 +11,9 @@ export const googleBusinessConfig = {
 export const googleBusinessConnected =
   Object.values(googleBusinessConfig).every(Boolean);
 
-async function accessToken() {
+let cachedToken: { value:string; expires:number } | undefined;
+let tokenRequest: Promise<string> | undefined;
+async function requestAccessToken() {
   if (!googleBusinessConnected)
     throw new Error("GOOGLE_BUSINESS_NOT_CONFIGURED");
   const response = await fetch("https://oauth2.googleapis.com/token", {
@@ -23,13 +25,23 @@ async function accessToken() {
       refresh_token: googleBusinessConfig.refreshToken!,
       grant_type: "refresh_token",
     }),
-    cache: "no-store",
+    cache: "no-store", signal: AbortSignal.timeout(10_000),
   });
   if (!response.ok) throw new Error("GOOGLE_BUSINESS_OAUTH_FAILED");
-  return ((await response.json()) as { access_token: string }).access_token;
+  const data = await response.json() as {access_token:string;expires_in?:number};
+  if(!data.access_token) throw new Error("GOOGLE_BUSINESS_OAUTH_FAILED");
+  cachedToken={value:data.access_token,expires:Date.now()+Math.max(0,(data.expires_in??3600)-60)*1000};
+  return data.access_token;
 }
 
-async function request<T>(url: string, init?: RequestInit): Promise<T> {
+async function accessToken() {
+  if(cachedToken && cachedToken.expires>Date.now()) return cachedToken.value;
+  if(tokenRequest) return tokenRequest;
+  tokenRequest=requestAccessToken();
+  try {return await tokenRequest;} finally {tokenRequest=undefined;}
+}
+
+async function request<T>(url: string, init?: RequestInit, retry = true): Promise<T> {
   const token = await accessToken();
   const response = await fetch(url, {
     ...init,
@@ -40,6 +52,7 @@ async function request<T>(url: string, init?: RequestInit): Promise<T> {
     },
     cache: "no-store",
   });
+  if (response.status===401 && retry) { cachedToken=undefined; return request<T>(url,init,false); }
   if (!response.ok) throw new Error(`GOOGLE_BUSINESS_API_${response.status}`);
   return response.json() as Promise<T>;
 }

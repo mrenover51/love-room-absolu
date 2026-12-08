@@ -4,6 +4,7 @@ import { rejectCrossSite } from "@/lib/security/request";
 import { reservationRequestSchema } from "@/lib/supabase/validators/reservation";
 import { CheckoutService } from "@/lib/stripe/checkout-service";
 import { isLocale } from "@/lib/i18n/config";
+import { MANUAL_APPROVAL_REQUIRED } from "@/lib/booking/workflow-settings";
 
 const attempts = new Map<string, { count: number; resetAt: number }>();
 
@@ -19,6 +20,8 @@ function limited(ip: string) {
 }
 
 export async function POST(request: Request) {
+  if (MANUAL_APPROVAL_REQUIRED)
+    return NextResponse.json({ code: "MANUAL_APPROVAL_REQUIRED" }, { status: 409 });
   if (rejectCrossSite(request))
     return NextResponse.json({ error: "Requête refusée." }, { status: 403 });
   const ip =

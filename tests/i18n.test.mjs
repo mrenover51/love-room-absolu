@@ -28,7 +28,7 @@ test("le changement de langue utilise une route équivalente contrôlée", () =>
 test("aucune détection de langue ne redirige selon IP ou Accept-Language", () => {
   const proxy = read("proxy.ts");
   assert.doesNotMatch(proxy, /accept-language|geo|country/i);
-  assert.match(proxy, /x-absolu-locale/);
+  assert.doesNotMatch(proxy, /x-absolu-locale/);
   assert.doesNotMatch(proxy, /NextResponse\.redirect/);
 });
 
@@ -65,7 +65,7 @@ test("le tunnel public reçoit une copie localisée sans toucher aux calculs mé
 });
 
 test("le schéma global français n'est pas injecté sur les pages étrangères", () => {
-  const layout = read("app/layout.tsx");
+  const layout = read("components/layout/site-document.tsx");
   const breadcrumb = read("components/seo/Breadcrumb.tsx");
   assert.match(layout, /locale === "fr" && <StructuredData/);
   assert.match(breadcrumb, /isLocale\(segments\[0\]\)/);

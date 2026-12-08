@@ -11,15 +11,16 @@ const sharedSources = [...walk(appRoot), ...walk(componentsRoot)].filter(path =>
 const issues = [];
 const inbound = new Map();
 const fingerprints = new Map();
-const routeFor = path => { const route = relative(appRoot, dirname(path)).split(sep).join("/"); return route === "" ? "/" : `/${route}`; };
+const routeFor = path => { const route = relative(appRoot, dirname(path)).split(sep).filter(segment => !segment.startsWith("(")).join("/"); return route === "" ? "/" : `/${route}`; };
 const excludedRoutes = ["/maintenance", "/offline", "/recherche", "/reservation/confirmation", "/reservation/succes", "/reservation/annulee", "/reservation/indisponible", "/bons-cadeaux/confirmation"];
 const isIndexable = (route, text) => !route.startsWith("/admin") && !excludedRoutes.includes(route) && !/index\s*:\s*false/.test(text);
 
 function routeExists(href) {
   const clean = href.split(/[?#]/)[0];
   if (!clean.startsWith("/") || clean.startsWith("/api/")) return true;
+  if (existsSync(join(root, "public", clean.slice(1)))) return true;
   const segments = clean.split("/").filter(Boolean);
-  let directory = appRoot;
+  let directory = existsSync(join(appRoot, segments[0] ?? "", "page.tsx")) || segments[0] === "api" || /^[a-z]{2}$/.test(segments[0] ?? "") ? appRoot : join(appRoot, "(site)");
   for (const segment of segments) {
     const exact = join(directory, segment);
     if (existsSync(exact) && statSync(exact).isDirectory()) { directory = exact; continue; }
@@ -40,7 +41,7 @@ for (const sourcePath of sharedSources) {
   }
 }
 
-const globalBreadcrumb = readFileSync(join(appRoot, "layout.tsx"), "utf8").includes("AutomaticBreadcrumb");
+const globalBreadcrumb = readFileSync(join(componentsRoot, "layout", "site-document.tsx"), "utf8").includes("AutomaticBreadcrumb");
 for (const page of pages) {
   const text = readFileSync(page, "utf8");
   const route = routeFor(page);

@@ -13,6 +13,7 @@ export type CheckoutReservationInput = {
   message?: string;
   expiresAt: string;
   pricing: PriceBreakdown;
+  approvalRequestId?: string;
 };
 export class SupabaseReservationRepository {
   private db = createAdminClient();
@@ -27,7 +28,10 @@ export class SupabaseReservationRepository {
         total: item.amount,
       };
     });
-    const { data, error } = await this.db.rpc("create_checkout_reservation", {
+    if (!input.approvalRequestId) throw new Error("MANUAL_APPROVAL_REQUIRED");
+    const { data, error } = await this.db.rpc("create_approved_checkout_reservation", {
+      p_request_id: input.approvalRequestId,
+      p_input: {
       p_reference: input.reference,
       p_check_in: input.checkIn,
       p_check_out: input.checkOut,
@@ -43,6 +47,7 @@ export class SupabaseReservationRepository {
       p_total: input.pricing.totalAmount,
       p_expires_at: input.expiresAt,
       p_options: options,
+      },
     });
     if (error || !data)
       throw new Error(

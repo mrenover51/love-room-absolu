@@ -1,3 +1,5 @@
+import { queueAnalytics } from "./transport";
+import { analyticsMetadata, analyticsPath, analyticsReferrer } from "./privacy";
 export type ConversionEvent =
   | "language_selected"
   | "booking_started"
@@ -47,25 +49,11 @@ export function trackConversion(
     consent = false;
   }
   if (!consent) return;
+  properties = analyticsMetadata(properties);
   const payload = { event, ...properties };
   window.dataLayer = window.dataLayer ?? [];
   window.dataLayer.push(payload);
-  window.gtag?.("event", event, properties);
+  window.gtag?.("event", event, {...properties,page_location:location.origin+analyticsPath(location.pathname),page_referrer:analyticsReferrer(document.referrer)??""});
   window.plausible?.(event, { props: properties });
-  const sessionId = sessionStorage.getItem("absolu-analytics-session");
-  if (sessionId)
-    fetch("/api/analytics/event", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        sessionId,
-        event,
-        path: location.pathname,
-        referrer: document.referrer || undefined,
-        value:
-          typeof properties.value === "number" ? properties.value : undefined,
-        metadata: properties,
-      }),
-      keepalive: true,
-    }).catch(() => undefined);
+  queueAnalytics(event, {value: typeof properties.value === "number" ? properties.value : undefined, metadata:properties});
 }

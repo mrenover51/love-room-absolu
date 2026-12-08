@@ -5,7 +5,7 @@ import { useActionState } from "react";
 import {
   sendGuestEmailTest,
   type TestEmailActionState,
-} from "@/app/admin/parametres/experience-client/actions";
+} from "@/app/(site)/admin/parametres/experience-client/actions";
 import type { GuestEmailPreviewType } from "@/lib/guest-portal/email-preview";
 
 const initialState: TestEmailActionState = { ok: false, message: "" };

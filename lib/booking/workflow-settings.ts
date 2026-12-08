@@ -6,6 +6,8 @@ import {
 } from "./minimum-advance-days";
 
 export type BookingMode = "instant" | "manual";
+// Business policy: changing a stored setting must never enable public checkout.
+export const MANUAL_APPROVAL_REQUIRED = true;
 export type ReservationWorkflowSettings = {
   mode: BookingMode;
   paymentExpirationHours: number;
@@ -24,7 +26,7 @@ export async function getReservationWorkflowSettings(): Promise<ReservationWorkf
   if (!value || typeof value !== "object") return defaults;
   const raw = value as Record<string, unknown>;
   return {
-    mode: raw.mode === "instant" ? "instant" : "manual",
+    mode: MANUAL_APPROVAL_REQUIRED ? "manual" : raw.mode === "instant" ? "instant" : "manual",
     paymentExpirationHours: typeof raw.paymentExpirationHours === "number" && raw.paymentExpirationHours >= 1 && raw.paymentExpirationHours <= 168 ? raw.paymentExpirationHours : defaults.paymentExpirationHours,
     minimumAdvanceDays: normalizeMinimumAdvanceDays(raw.minimumAdvanceDays),
   };

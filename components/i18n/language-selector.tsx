@@ -43,7 +43,7 @@ export function LanguageSelector({ locale }: { locale: Locale }) {
   }, []);
 
   return <motion.div ref={containerRef} initial={reduced ? false : { opacity: 0, y: -4 }} animate={{ opacity: 1, y: 0 }} className="relative z-50 inline-flex">
-    <button type="button" onClick={() => setOpen(value => !value)} className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-black/20 px-4 text-[.65rem] font-semibold uppercase tracking-[.16em] text-white backdrop-blur-md transition-all duration-300 hover:border-[#C9A86A]/55 hover:bg-white/[.05]" aria-label={labels.chooseLanguage} aria-haspopup="listbox" aria-expanded={open} aria-controls="language-selector-options">
+    <button type="button" onClick={() => setOpen(value => !value)} className="group inline-flex min-h-11 items-center gap-2 rounded-full border border-white/15 bg-black/20 px-4 text-[.65rem] font-semibold uppercase tracking-[.16em] text-white backdrop-blur-md transition-all duration-300 hover:border-[#C9A86A]/55 hover:bg-white/[.05]" aria-label={`${locale.toUpperCase()} — ${labels.chooseLanguage}`} aria-haspopup="listbox" aria-expanded={open} aria-controls="language-selector-options">
       <span aria-hidden="true">{locale.toUpperCase()}</span>
       <ChevronDown className={`size-3 text-white/55 transition-transform duration-300 ${open ? "rotate-180" : ""}`} aria-hidden="true" />
     </button>

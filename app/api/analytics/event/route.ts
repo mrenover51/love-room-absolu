@@ -1,7 +1,9 @@
+import { analyticsPath, analyticsReferrer, analyticsMetadata } from "@/lib/analytics/privacy";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { rejectCrossSite } from "@/lib/security/request";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { WindowLimiter, readBoundedJson } from "@/lib/security/assistant-guard";
 const names = z.enum([
   "page_view",
   "language_selected",
@@ -30,6 +32,7 @@ const names = z.enum([
   "purchase",
 ]);
 const schema = z.object({
+  eventId: z.uuid().optional(),
   sessionId: z.uuid(),
   event: names,
   path: z.string().startsWith("/").max(500),
@@ -42,7 +45,7 @@ const schema = z.object({
     .record(z.string(), z.union([z.string().max(100), z.number(), z.boolean()]))
     .optional(),
 });
-const attempts = new Map<string, number[]>();
+const attempts = new WindowLimiter();
 function channel(referrer?: string) {
   if (!referrer) return "direct";
   const host = referrer.toLowerCase();
@@ -55,33 +58,22 @@ function channel(referrer?: string) {
 export async function POST(request: Request) {
   if (rejectCrossSite(request))
     return NextResponse.json({ error: "Origine refusée." }, { status: 403 });
-  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local",
-    now = Date.now(),
-    recent = (attempts.get(ip) ?? []).filter((time) => now - time < 60_000);
-  if (recent.length >= 120)
+  const ip = request.headers.get("x-forwarded-for")?.split(",")[0] ?? "local";
+  if (!attempts.consume(ip, 120))
     return NextResponse.json({ error: "Limite atteinte." }, { status: 429 });
-  attempts.set(ip, [...recent, now]);
-  const parsed = schema.safeParse(await request.json().catch(() => null));
+  const input = await readBoundedJson(request, 32768).catch(() => null);
+  const parsed = z.array(schema).min(1).max(20).safeParse(input && typeof input === "object" && "events" in input ? input.events : [input]);
   if (!parsed.success)
     return NextResponse.json({ error: "Événement invalide." }, { status: 400 });
   try {
-    const d = parsed.data;
-    await createAdminClient()
-      .from("marketing_events")
-      .insert({
-        session_id: d.sessionId,
-        event_name: d.event,
-        path: d.path.split("?")[0],
-        referrer_host: d.referrer
-          ? new URL(d.referrer).hostname.slice(0, 200)
-          : null,
-        channel: channel(d.referrer),
-        value: d.value ?? null,
-        scroll_depth: d.scrollDepth ?? null,
-        x_percent: d.x ?? null,
-        y_percent: d.y ?? null,
-        metadata: d.metadata ?? {},
-      });
+    const rows = parsed.data.map(d => ({
+      event_id: d.eventId ?? crypto.randomUUID(), session_id:d.sessionId,event_name:d.event,
+      path:analyticsPath(d.path),referrer_host:analyticsReferrer(d.referrer) ? new URL(analyticsReferrer(d.referrer)!).hostname : null,
+      channel:channel(analyticsReferrer(d.referrer)),value:d.value??null,scroll_depth:d.scrollDepth??null,
+      x_percent:d.x??null,y_percent:d.y??null,metadata:analyticsMetadata(d.metadata),
+    }));
+    const { error } = await createAdminClient().from("marketing_events").upsert(rows,{onConflict:"event_id",ignoreDuplicates:true});
+    if(error) throw error;
     return NextResponse.json({ ok: true }, { status: 202 });
   } catch {
     return NextResponse.json(

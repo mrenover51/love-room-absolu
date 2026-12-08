@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
-import { logoutAdmin } from "@/app/admin/logout-action";
+import { logoutAdmin } from "@/app/(site)/admin/logout-action";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { LogoutButton } from "./logout-button";
 

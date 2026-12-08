@@ -1,5 +1,6 @@
 import "server-only";
 import { cache } from "react";
+import { unstable_cache } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { DEFAULT_STAY_SETTINGS, type StaySettings } from "@/lib/stay-config";
 
@@ -18,7 +19,7 @@ function parseSettings(value: unknown): StaySettings {
   };
 }
 
-export const getStaySettings = cache(async (): Promise<StaySettings> => {
+export const getFreshStaySettings = cache(async (): Promise<StaySettings> => {
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY && !process.env.SUPABASE_SERVICE_KEY) return DEFAULT_STAY_SETTINGS;
   try {
     const { data, error } = await createAdminClient().from("settings").select("value").eq("key", "times").maybeSingle();
@@ -29,3 +30,10 @@ export const getStaySettings = cache(async (): Promise<StaySettings> => {
     return DEFAULT_STAY_SETTINGS;
   }
 });
+
+// Only public arrival/departure information. Booking calculations use the fresh reader.
+export const getStaySettings = cache(unstable_cache(
+  () => getFreshStaySettings(),
+  ["public-stay-times-v1"],
+  { revalidate: 86400, tags: ["public-stay-times"] },
+));

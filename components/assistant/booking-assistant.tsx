@@ -54,8 +54,9 @@ export function BookingAssistant() {
   const scrollRef = useRef<HTMLDivElement>(null),
     inputRef = useRef<HTMLInputElement>(null), sessionRef = useRef("");
   const reduced = useReducedMotion();
+  const historyLoaded = useRef(false);
   useEffect(() => {
-    const saved=localStorage.getItem("absolu-concierge-session");sessionRef.current=saved??crypto.randomUUID();if(!saved)localStorage.setItem("absolu-concierge-session",sessionRef.current);void fetch(`/api/assistant?session=${encodeURIComponent(sessionRef.current)}`).then(response=>response.ok?response.json():null).then((data:{messages?:{id:number;role:"assistant"|"user";content:string}[]} | null)=>{if(data?.messages?.length)setMessages(data.messages.map(item=>({id:String(item.id),role:item.role,content:item.content})));}).catch(()=>undefined);
+    const saved=localStorage.getItem("absolu-concierge-session");sessionRef.current=saved??crypto.randomUUID();if(!saved)localStorage.setItem("absolu-concierge-session",sessionRef.current);
     try {
       const stored = localStorage.getItem("absolu-assistant-history");
       if (stored) {
@@ -78,6 +79,14 @@ export function BookingAssistant() {
   }, [messages, reduced]);
   useEffect(() => {
     if (open) {
+      if (!historyLoaded.current) {
+        historyLoaded.current = true;
+        void fetch(`/api/assistant?session=${encodeURIComponent(sessionRef.current)}`, { cache: "no-store" })
+          .then(response => response.ok ? response.json() : null)
+          .then((data: { messages?: { id: number; role: "assistant" | "user"; content: string }[] } | null) => {
+            if (data?.messages?.length) setMessages(data.messages.map(item => ({ id: String(item.id), role: item.role, content: item.content })));
+          }).catch(() => undefined);
+      }
       void fetch("/api/pricing")
         .then((response) => (response.ok ? response.json() : null))
         .then(setPricing)

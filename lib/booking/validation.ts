@@ -2,6 +2,11 @@ import { z } from "zod";
 import { BOOKING_CONFIG } from "./constants";
 import { nightsBetween } from "./date-utils";
 
+// Zod's JIT capability probe uses Function(), which strict browser CSP reports
+// even when Zod catches the exception. Keep identical validation without eval;
+// server-side parsers retain their existing execution mode and CPU behaviour.
+if (typeof window !== "undefined") z.config({ jitless: true });
+
 export const reservationRequestSchema = z
   .object({
     checkIn: z.iso.date("Veuillez sélectionner une date d’arrivée."),

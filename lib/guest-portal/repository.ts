@@ -8,8 +8,20 @@ const TOKEN=/^[0-9a-f]{64}$/;
 export function createGuestPortalToken(){return randomBytes(32).toString("hex")}
 export async function ensureGuestPortalToken(reservationId:string,regenerate=false){
   const db=createAdminClient();
-  if(!regenerate){const {data}=await db.from("reservations").select("guest_portal_token").eq("id",reservationId).maybeSingle();if(data?.guest_portal_token)return data.guest_portal_token as string}
-  for(let attempt=0;attempt<3;attempt++){const token=createGuestPortalToken();const {error}=await db.from("reservations").update({guest_portal_token:token,updated_at:new Date().toISOString()}).eq("id",reservationId);if(!error)return token;if(error.code!=="23505")throw error}
+  for(let attempt=0;attempt<3;attempt++){
+    if(!regenerate){
+      const {data,error}=await db.from("reservations").select("guest_portal_token").eq("id",reservationId).single();
+      if(error)throw error;
+      if(data.guest_portal_token)return data.guest_portal_token as string;
+    }
+    const token=createGuestPortalToken();
+    let update=db.from("reservations").update({guest_portal_token:token,updated_at:new Date().toISOString()}).eq("id",reservationId);
+    // Concurrent confirmation/cron must reuse the winner, never invalidate its emailed link.
+    if(!regenerate)update=update.is("guest_portal_token",null);
+    const {data,error}=await update.select("guest_portal_token").maybeSingle();
+    if(error){if(error.code!=="23505")throw error;continue;}
+    if(data)return data.guest_portal_token as string;
+  }
   throw new Error("GUEST_PORTAL_TOKEN_GENERATION_FAILED");
 }
 export async function getGuestPortal(token:string,now=new Date()){
