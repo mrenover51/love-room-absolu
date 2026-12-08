@@ -146,7 +146,9 @@ export function DateRangePicker({
       </div>
       <div className="grid items-start gap-8 md:grid-cols-2">
         {[month, new Date(month.getFullYear(), month.getMonth() + 1, 1)].map(
-          (displayMonth, monthIndex) => (
+          (displayMonth, monthIndex) => {
+            const days = monthDays(displayMonth);
+            return (
             <div
               key={`${displayMonth.toISOString()}-${monthIndex}`}
               className={monthIndex === 1 ? "hidden md:block" : "min-w-0"}
@@ -158,27 +160,28 @@ export function DateRangePicker({
                 }).format(displayMonth)}
               </h4>
               <div
-                className="grid grid-cols-7 text-center"
-                role="grid"
+                className="text-center"
+                role="table"
                 aria-label={new Intl.DateTimeFormat(dateLocale, {
                   month: "long",
                   year: "numeric",
                 }).format(displayMonth)}
               >
-                {copy.calendar.weekdays.map((label, keyIndex) => (
-                  <span
-                    role="columnheader"
-                    key={`${label}-${keyIndex}`}
-                    className="pb-3 text-[.65rem] uppercase tracking-wider text-white/40"
-                  >
-                    {label}
-                  </span>
-                ))}
-                {monthDays(displayMonth).map((date, index) =>
-                  date === null ? (
-                    <span key={`empty-${index}`} role="gridcell" />
-                  ) : (
-                    (() => {
+                <div role="row" className="grid grid-cols-7">
+                  {copy.calendar.weekdays.map((label, keyIndex) => (
+                    <span
+                      role="columnheader"
+                      key={`${label}-${keyIndex}`}
+                      className="pb-3 text-[.65rem] uppercase tracking-wider text-white/40"
+                    >
+                      {label}
+                    </span>
+                  ))}
+                </div>
+                {Array.from({ length: Math.ceil(days.length / 7) }, (_, weekIndex) => (
+                  <div role="row" className="grid grid-cols-7" key={`week-${weekIndex}`}>
+                    {days.slice(weekIndex * 7, weekIndex * 7 + 7).map((date, index) => {
+                      if (date === null) return <span key={`empty-${index}`} role="cell" />;
                       const value = localIso(date),
                         blocked = unavailable(value),
                         selected = value === checkIn || value === checkOut,
@@ -190,29 +193,30 @@ export function DateRangePicker({
                         ),
                         tooSoon = value < firstArrival;
                       return (
-                        <button
-                          role="gridcell"
-                          type="button"
-                          key={`${value}-${index}`}
-                          onClick={() => choose(value)}
-                          disabled={blocked || tooSoon || loading}
-                          aria-disabled={blocked || tooSoon || loading}
-                          aria-label={`${date.toLocaleDateString(dateLocale, { dateStyle: "full" })}${blocked ? `, ${copy.calendar.unavailable}` : selected ? `, ${copy.calendar.selected}` : inRange ? `, ${copy.calendar.inRange}` : ""}`}
-                          aria-selected={selected || inRange}
-                          className={`min-h-11 w-full border border-transparent text-sm transition-colors disabled:cursor-not-allowed sm:aspect-square ${blocked || tooSoon ? "bg-white/[.035] text-white/20" : selected ? "bg-[#C9A86A] text-black" : inRange ? "bg-[#C9A86A]/15 text-white" : value === today ? "border-[#C9A86A]/45 text-[#E8CC91]" : "hover:border-[#C9A86A]/50"}`}
-                        >
-                          {date.getDate()}
-                          <span className="sr-only">
-                            {blocked ? ` ${copy.calendar.unavailable}` : ` ${copy.calendar.available}`}
-                          </span>
-                        </button>
+                        <div role="cell" key={`${value}-${index}`}>
+                          <button
+                            type="button"
+                            onClick={() => choose(value)}
+                            disabled={blocked || tooSoon || loading}
+                            aria-disabled={blocked || tooSoon || loading}
+                            aria-label={`${date.toLocaleDateString(dateLocale, { dateStyle: "full" })}${blocked ? `, ${copy.calendar.unavailable}` : selected ? `, ${copy.calendar.selected}` : inRange ? `, ${copy.calendar.inRange}` : ""}`}
+                            aria-pressed={selected || inRange}
+                            className={`min-h-11 w-full border border-transparent text-sm transition-colors disabled:cursor-not-allowed sm:aspect-square ${blocked || tooSoon ? "bg-white/[.035] text-white/20" : selected ? "bg-[#C9A86A] text-black" : inRange ? "bg-[#C9A86A]/15 text-white" : value === today ? "border-[#C9A86A]/45 text-[#E8CC91]" : "hover:border-[#C9A86A]/50"}`}
+                          >
+                            {date.getDate()}
+                            <span className="sr-only">
+                              {blocked ? ` ${copy.calendar.unavailable}` : ` ${copy.calendar.available}`}
+                            </span>
+                          </button>
+                        </div>
                       );
-                    })()
-                  ),
-                )}
+                    })}
+                  </div>
+                ))}
               </div>
             </div>
-          ),
+            );
+          },
         )}
       </div>
       <div className="mt-6">

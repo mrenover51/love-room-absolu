@@ -540,6 +540,7 @@ export default async function CityPage({
             alt={`Suite romantique Absolu accessible depuis ${city.name}`}
             fill
             preload
+            fetchPriority="high"
             sizes="100vw"
             className={`object-cover ${city.imagePosition}`}
           />
@@ -625,7 +626,7 @@ export default async function CityPage({
                   </li>
                 ))}
               </ul>
-              <p className="mt-6 text-xs leading-6 text-white/40">
+              <p className="mt-6 text-xs leading-6 text-white/45">
                 Informations à vérifier auprès des établissements. Réservation
                 conseillée. L’abus d’alcool est dangereux pour la santé.
               </p>
@@ -642,7 +643,7 @@ export default async function CityPage({
         </section>
         <section className="bg-[#F6F2EC] py-20 text-[#201B18]">
           <div className="page-shell mx-auto max-w-4xl">
-            <p className="eyebrow text-[#8B6B36]">Questions pratiques</p>
+            <p className="eyebrow text-[#896935]">Questions pratiques</p>
             <h2 className="mt-4 font-heading text-5xl">
               FAQ depuis {city.name}
             </h2>

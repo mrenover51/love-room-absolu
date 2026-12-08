@@ -9,7 +9,7 @@ const csp = [
   "img-src 'self' data: blob: https://www.facebook.com https://*.supabase.co https://*.tile.openstreetmap.org https://*.basemaps.cartocdn.com",
   "font-src 'self' data:",
   "connect-src 'self' https://*.supabase.co wss://*.supabase.co https://api.stripe.com https://www.google-analytics.com https://plausible.io https://www.facebook.com https://nominatim.openstreetmap.org",
-  "frame-src https://js.stripe.com https://hooks.stripe.com https://www.youtube-nocookie.com https://player.vimeo.com",
+  "frame-src https://js.stripe.com https://hooks.stripe.com https://www.youtube-nocookie.com https://player.vimeo.com https://www.google.com/maps https://www.google.com/maps/",
   "worker-src 'self' blob:",
   "manifest-src 'self'",
   "object-src 'none'",
@@ -97,6 +97,13 @@ const nextConfig: NextConfig = {
       {
         source: "/(.*)",
         headers: securityHeaders,
+      },
+      {
+        // HTTP loopback has no TLS listener. Keep the production HTTPS policy
+        // everywhere else, including Vercel previews and custom domains.
+        source: "/(.*)",
+        has: [{ type: "host", value: "(?:localhost|127\\.0\\.0\\.1)" }],
+        headers: [{ key: "Content-Security-Policy", value: csp.replace("; upgrade-insecure-requests", "") }],
       },
     ];
   },
