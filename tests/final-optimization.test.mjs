@@ -12,6 +12,39 @@ function load(file, dependencies) {
   new Function("require","exports",code)(name=>{assert.ok(name in dependencies,`Unexpected import: ${name}`);return dependencies[name];},exports);
   return exports;
 }
+
+test("portal token: concurrent creators return the same persisted link",async()=>{
+  let persisted=null;
+  const db={from:()=>{
+    let writing=false,onlyNull=false,value;
+    const q={select(){return q;},eq(){return q;},is(){onlyNull=true;return q;},
+      update(input){writing=true;value=input.guest_portal_token;return q;},
+      async single(){return{data:{guest_portal_token:persisted},error:null};},
+      async maybeSingle(){
+        if(writing&&(!onlyNull||persisted===null)){persisted=value;return{data:{guest_portal_token:persisted},error:null};}
+        return{data:null,error:null};
+      }};return q;
+  }};
+  const {ensureGuestPortalToken}=load("lib/guest-portal/repository.ts",{
+    "server-only":{},"node:crypto":await import("node:crypto"),
+    "@/lib/supabase/admin":{createAdminClient:()=>db},"./eligibility":{},"./settings":{},
+  });
+  const tokens=await Promise.all([ensureGuestPortalToken("fixture"),ensureGuestPortalToken("fixture")]);
+  assert.equal(tokens[0],tokens[1]);assert.equal(tokens[0],persisted);assert.match(persisted,/^[0-9a-f]{64}$/);
+});
+
+test("instrumentation: private URL and error credentials never reach logs",async()=>{
+  const events=[],previous=console.error;
+  const {onRequestError}=load("instrumentation.ts",{"@/lib/analytics/privacy":{analyticsPath}});
+  console.error=(...args)=>events.push(args);
+  const endpoint=process.env.MONITORING_WEBHOOK_URL;
+  delete process.env.MONITORING_WEBHOOK_URL;
+  try{
+    await onRequestError(new Error("https://private.test/feed?token=credential"),{path:`/mon-sejour/${"a".repeat(64)}?secret=credential`,method:"GET"},{routePath:"/mon-sejour/[token]",routeType:"render"});
+    assert.doesNotMatch(JSON.stringify(events),/credential|a{64}|private.test/);
+    assert.match(JSON.stringify(events),/redacted/);
+  }finally{console.error=previous;if(endpoint!==undefined)process.env.MONITORING_WEBHOOK_URL=endpoint;}
+});
 test("analytics: private paths, query strings, refs and metadata are redacted on both sides",()=>{
   const secret="a".repeat(64);
   assert.equal(analyticsPath(`/mon-sejour/${secret}?token=private#payment`),"/mon-sejour/[redacted]");

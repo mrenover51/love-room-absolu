@@ -112,5 +112,7 @@ test("le workflow ne journalise ni secret ni réponse et échoue sur HTTP ou tim
   assert.match(workflow, /--connect-timeout 10/);
   assert.match(workflow, /--max-time 120/);
   assert.match(workflow, /--output \/dev\/null/);
+  assert.match(workflow, /--write-out '%\{http_code\}'/);
+  assert.match(workflow, /if \[ "\$http_status" != "200" \]; then[\s\S]*exit 1/);
   assert.doesNotMatch(workflow, /echo.*\$CRON_SECRET/);
 });

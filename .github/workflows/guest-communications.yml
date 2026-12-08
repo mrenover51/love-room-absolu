@@ -25,9 +25,14 @@ jobs:
             exit 1
           fi
 
-          curl --fail --silent --show-error \
+          http_status=$(curl --fail --silent --show-error \
             --connect-timeout 10 \
             --max-time 120 \
             --output /dev/null \
+            --write-out '%{http_code}' \
             -H "Authorization: Bearer ${CRON_SECRET}" \
-            https://love-room-absolu.fr/api/cron/guest-communications
+            https://love-room-absolu.fr/api/cron/guest-communications)
+          if [ "$http_status" != "200" ]; then
+            echo "Guest communications did not complete successfully."
+            exit 1
+          fi

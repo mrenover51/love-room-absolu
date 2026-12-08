@@ -13,7 +13,7 @@ alter table public.reservations add column if not exists approval_request_id uui
 create or replace function public.record_reservation_verification(p_request_id uuid,p_admin_id uuid,p_method text,p_note text)
 returns void language plpgsql security definer set search_path='' as $$
 begin
-  if not exists(select 1 from public.admin_profiles where user_id=p_admin_id and role in ('admin','owner'))
+    if not exists(select 1 from public.admin_profiles where user_id=p_admin_id and role in ('admin','owner'))
     or p_method not in ('manual','sync') or p_method is null
     or (p_method='manual' and length(trim(coalesce(p_note,'')))<20) then
     raise exception 'EXTERNAL_VERIFICATION_REQUIRED';

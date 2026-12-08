@@ -1,7 +1,7 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 
-export async function localDatabase() {
+export async function localDatabase(hooks = {}) {
   const db = new PGlite();
   // Supabase platform shells only. No external connection, credentials or email.
   await db.exec(`create role anon; create role authenticated; create role service_role;
@@ -17,7 +17,7 @@ export async function localDatabase() {
     // fixture-only helper. Production migrations retain the real extensions.
     const sql = (await readFile(`supabase/migrations/${file}`,"utf8"))
       .replace(/create extension if not exists (btree_gist|pgcrypto);/gi, "");
-    try { await db.exec(sql); }
+    try { await hooks.beforeMigration?.(db,file); await db.exec(sql); await hooks.afterMigration?.(db,file); }
     catch(error) { await db.close(); throw new Error(`Local migration failed: ${file}: ${error.message}`); }
   }
   return db;

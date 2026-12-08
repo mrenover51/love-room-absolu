@@ -333,4 +333,6 @@ begin
   );
 end
 $$;
+revoke all on function public.sync_external_calendar(text,jsonb,timestamptz) from public,anon,authenticated;
+grant execute on function public.sync_external_calendar(text,jsonb,timestamptz) to service_role;
 commit;

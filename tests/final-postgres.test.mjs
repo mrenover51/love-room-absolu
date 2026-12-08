@@ -1,6 +1,26 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { localDatabase } from "./postgres-fixture.mjs";
+import { readFile } from "node:fs/promises";
+
+test("release operator SQL: before/after checks execute at each migration boundary",async()=>{
+  let checked=0;
+  async function check(db,file,step){
+    const id=file.match(/^2026120700(45|46|47|48|49)_/)?.[1];
+    if(!id)return;
+    if(id==='45'&&step==='before')await db.exec(await readFile('supabase/manual/release-20261208/000-inventory.sql','utf8'));
+    const results=await db.exec(await readFile(`supabase/manual/release-20261208/0${id}-${step}.sql`,'utf8'));
+    for(const result of results)for(const row of result.rows){
+      for(const [key,value] of Object.entries(row)){
+        if(key.endsWith('must_be_true'))assert.equal(value,true,`${file} ${step} ${key}`);
+        if(key.endsWith('must_be_false'))assert.equal(value,false,`${file} ${step} ${key}`);
+      }
+    }
+    checked++;
+  }
+  const db=await localDatabase({beforeMigration:(db,file)=>check(db,file,'before'),afterMigration:(db,file)=>check(db,file,'after')});
+  try{assert.equal(checked,10);}finally{await db.close();}
+});
 
 test("PostgreSQL local: migrations and manual approval guards", async () => {
   const db = await localDatabase();
@@ -23,6 +43,7 @@ test("PostgreSQL local: migrations and manual approval guards", async () => {
     await db.query("update public.reservation_requests set statut='accepted' where id=$1",[second]);
     await assert.rejects(db.query("select public.create_approved_checkout_reservation($1,$2)",[second,{...input,p_reference:"TEST-SECOND"}]),/DATES_UNAVAILABLE/);
     await db.query("update public.reservations set stripe_checkout_session='cs_test_fixture' where id=$1",[reservation]);
+    await assert.rejects(db.query("select public.confirm_reservation($1,null,'pi_fixture')",[reservation]),/STRIPE_SESSION_MISMATCH/);
     await db.query("insert into public.calendar_blocks(provider,external_id,ical_uid,start_date,end_date,summary,status,object_kind) values('booking','conflict','conflict','2030-01-06','2030-01-08','Fixture','confirmed','reservation')");
     await assert.rejects(db.query("select public.confirm_reservation($1,'cs_test_fixture','pi_fixture')",[reservation]),/DATES_UNAVAILABLE/);
     const {rows:[{data:snapshot}]}=await db.query("select public.public_availability_snapshot('2030-01-05','2030-01-08') data");
@@ -32,9 +53,27 @@ test("PostgreSQL local: migrations and manual approval guards", async () => {
     await db.query("insert into public.blocked_dates(start_date,end_date,source,external_uid,reason) values('2030-01-05','2030-01-07','direct',$1,'Own mirror fixture')",[reservation]);
     await db.query("update public.reservations set stripe_checkout_session='cs_test_fixture' where id=$1",[reservation]);
     await assert.rejects(db.query("select public.confirm_reservation($1,'cs_other_fixture','pi_fixture')",[reservation]),/STRIPE_SESSION_MISMATCH/);
+    await db.exec(`create function public.fixture_fail_outbox() returns trigger language plpgsql as $$ begin raise exception 'FIXTURE_OUTBOX_FAILURE'; end $$;
+      create trigger fixture_fail_outbox before insert on public.reservation_communications for each row execute function public.fixture_fail_outbox();`);
+    await assert.rejects(db.query("select public.confirm_reservation($1,'cs_test_fixture','pi_fixture')",[reservation]),/FIXTURE_OUTBOX_FAILURE/);
+    assert.equal((await db.query("select status from public.reservations where id=$1",[reservation])).rows[0].status,'pending_payment');
+    assert.equal((await db.query("select statut from public.reservation_requests where id=$1",[request])).rows[0].statut,'pending_payment');
+    await db.exec("drop trigger fixture_fail_outbox on public.reservation_communications; drop function public.fixture_fail_outbox()");
     assert.equal((await db.query("select public.confirm_reservation($1,'cs_test_fixture','pi_fixture') ok",[reservation])).rows[0].ok,true);
+    assert.equal((await db.query("select statut from public.reservation_requests where id=$1",[request])).rows[0].statut,'confirmed');
+    assert.equal((await db.query("select count(*)::int n from public.reservation_communications where reservation_id=$1 and type='confirmation' and status='pending'",[reservation])).rows[0].n,1);
     assert.equal((await db.query("select public.confirm_reservation($1,'cs_test_fixture','pi_fixture') ok",[reservation])).rows[0].ok,false);
+    assert.equal((await db.query("select count(*)::int n from public.reservation_communications where reservation_id=$1 and type='confirmation'",[reservation])).rows[0].n,1);
     assert.equal((await db.query("select count(*)::int count from public.audit_logs where action='reservation_request.verify'")).rows[0].count,2);
+    await db.query("insert into public.blocked_dates(start_date,end_date,source,external_uid,reason) values('2030-01-05','2030-01-07','manual','fixture-independent','Independent closure')");
+    await db.query("update public.reservations set payment_status='partially_refunded' where id=$1",[reservation]);
+    assert.equal((await db.query("select count(*)::int n from public.blocked_dates where source='direct' and external_uid=$1",[reservation])).rows[0].n,1);
+    await db.query("update public.reservations set status='refunded',payment_status='refunded' where id=$1",[reservation]);
+    assert.equal((await db.query("select count(*)::int n from public.blocked_dates where source='direct' and external_uid=$1",[reservation])).rows[0].n,0);
+    assert.equal((await db.query("select count(*)::int n from public.blocked_dates where source='manual' and external_uid='fixture-independent'")).rows[0].n,1);
+    await db.query("insert into public.blocked_dates(start_date,end_date,source,external_uid,reason) values('2030-01-05','2030-01-07','direct',$1,'Cancellation fixture')",[reservation]);
+    await db.query("update public.reservations set status='cancelled' where id=$1",[reservation]);
+    assert.equal((await db.query("select count(*)::int n from public.blocked_dates where source='direct' and external_uid=$1",[reservation])).rows[0].n,0);
   } finally { await db.close(); }
 });
 
