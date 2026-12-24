@@ -66,6 +66,7 @@ test("CSP: only loopback omits HTTPS upgrading; map frames are narrowly permitte
 
 test("calendar SSR: month tables contain week rows and keep native date buttons",()=>{
   const {DateRangePicker}=load('components/reservation/date-range-picker.tsx',{
+    '@/lib/public/fetch':{publicFetch:()=>{throw new Error('SSR must not fetch');}},
     'react':React,'react/jsx-runtime':jsxRuntime,'lucide-react':{ChevronLeft:()=>null,ChevronRight:()=>null},
     '@/lib/booking/constants':{BOOKING_CONFIG:{availabilityMonths:12}},
     '@/lib/booking/date-utils':{},

@@ -1,13 +1,13 @@
 import "server-only";
+import { singleFlight } from "@/lib/public/single-flight";
 import { BOOKING_CONFIG, reservationHoldMinutes } from "./constants";
 import { getFreshStaySettings as getStaySettings } from "@/lib/stay-settings";
 import { SupabasePricingRepository } from "@/lib/supabase/repositories/pricing-repository";
-import { ReservationService } from "@/lib/supabase/services/reservation-service";
 import { DEFAULT_MINIMUM_ADVANCE_DAYS, normalizeMinimumAdvanceDays } from "./minimum-advance-days";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 // Calendar requests only need stay rules, not options, promotions or every price.
-export async function getAvailabilityRules() {
+async function readAvailabilityRules() {
   const fallback = { minimumNights: BOOKING_CONFIG.minimumNights, maximumNights: BOOKING_CONFIG.maximumNights, minimumAdvanceDays: DEFAULT_MINIMUM_ADVANCE_DAYS };
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY && !process.env.SUPABASE_SERVICE_KEY) return fallback;
   try {
@@ -29,7 +29,9 @@ export async function getAvailabilityRules() {
     return fallback;
   }
 }
-export async function getPublicPricingConfig() {
+export const getAvailabilityRules = singleFlight(readAvailabilityRules);
+
+async function readPublicPricingConfig() {
   if (process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY) {
     try {
       return await new SupabasePricingRepository().getConfig();
@@ -63,11 +65,14 @@ export async function getPublicPricingConfig() {
     };
   return fallback;
 }
+export const getPublicPricingConfig = singleFlight(readPublicPricingConfig);
+
 export async function calculateServerPrice(
   checkIn: string,
   checkOut: string,
   extraKeys: string[],
 ) {
+  const { ReservationService } = await import("@/lib/supabase/services/reservation-service");
   return new ReservationService().calculatePrice(checkIn, checkOut, extraKeys);
 }
 export async function pendingExpirationMinutes() {

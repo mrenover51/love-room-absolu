@@ -9,7 +9,8 @@ const routeNames = Object.values(paths);
 const staticRoutes = Object.keys(manifest.routes);
 const previousPatterns = execFileSync("git", ["ls-files", "app"], { encoding: "utf8" }).trim().split(/\r?\n/)
   .filter(file => /(?:^|\/)(page\.tsx|route\.ts)$/.test(file))
-  .map(file => "/" + file.replace(/^app\//, "").replace(/(?:^|\/)(page\.tsx|route\.ts)$/, ""));
+  // Route groups belong to the filesystem, never to public URL patterns.
+  .map(file => ("/" + file.replace(/^app\//, "").replace(/(?:^|\/)(page\.tsx|route\.ts)$/, "")).replace(/\/\([^/]+\)/g, "") || "/");
 const removedPatterns = previousPatterns.filter(route => !routeNames.includes(route));
 assert.deepEqual(removedPatterns, [], "Existing URL patterns removed");
 const locales = ["fr", "en", "de", "nl", "it", "es", "pt"];

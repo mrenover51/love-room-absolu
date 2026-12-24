@@ -2,7 +2,8 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "git": {
     "deploymentEnabled": {
-      "optimisation-vercel": false
+      "optimisation-vercel": false,
+      "optimisation-vercel-phase-2": false
     }
   },
   "crons": [

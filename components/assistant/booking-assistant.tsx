@@ -1,4 +1,5 @@
 "use client";
+import { publicFetch } from "@/lib/public/fetch";
 
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -78,6 +79,8 @@ export function BookingAssistant() {
     });
   }, [messages, reduced]);
   useEffect(() => {
+    const controller = new AbortController();
+    let focus: ReturnType<typeof setTimeout> | undefined;
     if (open) {
       if (!historyLoaded.current) {
         historyLoaded.current = true;
@@ -87,12 +90,13 @@ export function BookingAssistant() {
             if (data?.messages?.length) setMessages(data.messages.map(item => ({ id: String(item.id), role: item.role, content: item.content })));
           }).catch(() => undefined);
       }
-      void fetch("/api/pricing")
+      void publicFetch("/api/pricing", controller.signal)
         .then((response) => (response.ok ? response.json() : null))
-        .then(setPricing)
+        .then(data => { if (!controller.signal.aborted) setPricing(data); })
         .catch(() => null);
-      setTimeout(() => inputRef.current?.focus(), 250);
+      focus = setTimeout(() => inputRef.current?.focus(), 250);
     }
+    return () => { controller.abort(); clearTimeout(focus); };
   }, [open]);
   const extras = useMemo(
     () =>

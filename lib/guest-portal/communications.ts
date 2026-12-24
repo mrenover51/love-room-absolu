@@ -74,7 +74,7 @@ export async function processGuestCommunications(
   only?: { reservationId: string; type: CommunicationType; force?: boolean },
 ) {
   const db = createAdminClient();
-  const settings = await getGuestExperienceSettings();
+  let settings: Awaited<ReturnType<typeof getGuestExperienceSettings>> | undefined;
   async function* candidates() {
     let after: string | null = null;
     do {
@@ -96,6 +96,7 @@ export async function processGuestCommunications(
   const results = [];
 
   for await (const reservation of candidates()) {
+    settings ??= await getGuestExperienceSettings();
     if (
       !reservationAllowsAccess({
         status: reservation.status,

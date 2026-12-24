@@ -78,6 +78,8 @@ test("public availability: fresh SQL snapshot, no network downloader or parser d
     "@/lib/supabase/admin":{createAdminClient:()=>({rpc:async(name,args)=>{calls.push({name,args});return{data:{ranges:[{start:"2030-01-01",end:"2030-01-03"}],statuses:{booking:"error"},synchronizedAt:"2026-12-01T00:00:00Z"},error:null}}})},
   });
   const previousURL=process.env.SUPABASE_URL,previousKey=process.env.SUPABASE_SERVICE_KEY;
+  const primaryURL=process.env.NEXT_PUBLIC_SUPABASE_URL, primaryKey=process.env.SUPABASE_SERVICE_ROLE_KEY;
+  delete process.env.NEXT_PUBLIC_SUPABASE_URL; delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   process.env.SUPABASE_URL="https://fixture.invalid";process.env.SUPABASE_SERVICE_KEY="fixture-not-a-secret";
   try {
     const data=await getAvailabilityData("2030-01-01","2030-02-01");
@@ -85,6 +87,8 @@ test("public availability: fresh SQL snapshot, no network downloader or parser d
     assert.equal(data.synchronizedAt,"2026-12-01T00:00:00Z");assert.equal(data.statuses.booking,"error");
     assert.equal(data.ranges.length,1,"external failure must not discard persisted blocks");
   } finally {
+    if(primaryURL===undefined)delete process.env.NEXT_PUBLIC_SUPABASE_URL;else process.env.NEXT_PUBLIC_SUPABASE_URL=primaryURL;
+    if(primaryKey===undefined)delete process.env.SUPABASE_SERVICE_ROLE_KEY;else process.env.SUPABASE_SERVICE_ROLE_KEY=primaryKey;
     if(previousURL===undefined)delete process.env.SUPABASE_URL;else process.env.SUPABASE_URL=previousURL;
     if(previousKey===undefined)delete process.env.SUPABASE_SERVICE_KEY;else process.env.SUPABASE_SERVICE_KEY=previousKey;
   }
