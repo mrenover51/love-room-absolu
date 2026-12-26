@@ -16,6 +16,10 @@ import {singleFlight} from '../lib/public/single-flight.ts';
 test('public config: simultaneous reads coalesce, mutations visible on next read, failures retry',async()=>{let calls=0,value=1;const read=singleFlight(async()=>{calls++;return value});assert.deepEqual(await Promise.all([read(),read(),read()]),[1,1,1]);assert.equal(calls,1);value=2;assert.equal(await read(),2);assert.equal(calls,2);let fails=0;const retry=singleFlight(async()=>{if(!fails++)throw Error('offline');return 3});await assert.rejects(retry,/offline/);assert.equal(await retry(),3);});
 import {createRequire} from 'node:module';
 const require=createRequire(import.meta.url);
+// Match Next's Node bootstrap before any server import creates async stores.
+// Otherwise Node 22's deferred TypeScript module warning reaches Next's patched
+// console.error with a FakeAsyncLocalStorage and fails after the tests finish.
+require('next/dist/server/node-environment-baseline');
 const {NextRequest,NextResponse}=require('next/server');
 const {unstable_doesMiddlewareMatch}=require('next/experimental/testing/server');
 function proxyHarness(){let admin=0,maintenance=0;const exported=load('proxy.ts',{'next/server':{NextResponse},'@supabase/supabase-js':{createClient:()=>assert.fail('unexpected db')},'@/lib/supabase/proxy':{updateSession:()=>{admin++;return NextResponse.next()}},'@/lib/security/maintenance-cache':{readSharedMaintenance:async()=>{maintenance++;return {enabled:true,expires:Date.now()+30000}},writeSharedMaintenance:async()=>{}},'@/lib/i18n/config':{isLocale:x=>['fr','en','de','nl','it','es','pt'].includes(x)},'@/lib/i18n/routing':{routeForLocalizedSection:()=>null}});return {...exported,counts:()=>({admin,maintenance})};}
