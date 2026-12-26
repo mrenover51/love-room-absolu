@@ -1,4 +1,5 @@
 "use client";
+import { publicFetch } from "@/lib/public/fetch";
 import { useEffect, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { BOOKING_CONFIG } from "@/lib/booking/constants";
@@ -44,6 +45,9 @@ export function DateRangePicker({
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
   useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    queueMicrotask(() => { if (active) { setLoading(true); setError(""); } });
     const from = parisTodayIso(),
       to = localIso(
         new Date(
@@ -52,11 +56,12 @@ export function DateRangePicker({
           0,
         ),
       );
-    fetch(`/api/availability?from=${from}&to=${to}`)
+    publicFetch(`/api/availability?from=${from}&to=${to}`, controller.signal)
       .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then((data) => setRanges(data.ranges))
-      .catch(() => setError(copy.calendar.loadError))
-      .finally(() => setLoading(false));
+      .then((data) => { if (active) setRanges(data.ranges); })
+      .catch(() => { if (active) setError(copy.calendar.loadError); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; controller.abort(); };
   }, [copy.calendar.loadError, parisMonth, parisYear]);
   const monthDays = (displayMonth: Date) => {
     const first = new Date(

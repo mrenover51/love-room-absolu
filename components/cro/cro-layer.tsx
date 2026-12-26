@@ -1,7 +1,9 @@
 "use client";
+import { publicFetch } from "@/lib/public/fetch";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { isCroExcludedPath } from "@/lib/public/paths";
 import { usePathname } from "next/navigation";
 import { CalendarDays, Check, ShieldCheck, Users, X } from "lucide-react";
 import { calculatePriceFromConfig, formatAmount } from "@/lib/booking/pricing";
@@ -29,10 +31,9 @@ export function CroLayer() {
   const [message, setMessage] = useState("");
   const [loading, setLoading] = useState(false);
   const [weeklyBookings, setWeeklyBookings] = useState<number | null>(null);
-  const excluded =
-    pathname.startsWith("/admin") ||
-    pathname.startsWith("/reservation") ||
-    pathname === "/maintenance";
+  const excluded = isCroExcludedPath(pathname);
+  const quoteController = useRef<AbortController | null>(null);
+  useEffect(() => () => { quoteController.current?.abort(); }, [checkIn, checkOut, pathname]);
 
   useEffect(() => {
     if (excluded || sessionStorage.getItem("absolu-cro-popup")) return;
@@ -60,10 +61,10 @@ export function CroLayer() {
     if (excluded) return;
     const controller = new AbortController();
     const timer = window.setTimeout(() => {
-      fetch("/api/cro-signals", { signal: controller.signal })
+      publicFetch("/api/cro-signals", controller.signal)
         .then((response) => (response.ok ? response.json() : null))
         .then((data) => {
-          if (typeof data?.confirmedBookingsThisWeek === "number")
+          if (!controller.signal.aborted && typeof data?.confirmedBookingsThisWeek === "number")
             setWeeklyBookings(data.confirmedBookingsThisWeek);
         })
         .catch(() => undefined);
@@ -84,18 +85,22 @@ export function CroLayer() {
   }, [checkIn, checkOut, config]);
 
   async function quote() {
+    quoteController.current?.abort();
+    const controller = new AbortController();
+    quoteController.current = controller;
     setLoading(true);
     setMessage("");
     trackConversion("cro_quote_requested", { path: pathname });
     try {
       const [pricingResponse, availabilityResponse] = await Promise.all([
-        fetch("/api/pricing"),
-        fetch(`/api/availability?from=${checkIn}&to=${checkOut}`),
+        publicFetch("/api/pricing", controller.signal),
+        publicFetch(`/api/availability?from=${checkIn}&to=${checkOut}`, controller.signal),
       ]);
       const [pricingData, availabilityData] = await Promise.all([
         pricingResponse.json(),
         availabilityResponse.json(),
       ]);
+      if (controller.signal.aborted) return;
       if (!pricingResponse.ok || !availabilityResponse.ok)
         throw new Error("Vérification momentanément indisponible.");
       setConfig(pricingData);
@@ -108,11 +113,12 @@ export function CroLayer() {
       );
       trackConversion("cro_quote_available", { available, path: pathname });
     } catch (error) {
+      if (controller.signal.aborted) return;
       setMessage(
         error instanceof Error ? error.message : "Vérification impossible.",
       );
     } finally {
-      setLoading(false);
+      if (quoteController.current === controller) setLoading(false);
     }
   }
 

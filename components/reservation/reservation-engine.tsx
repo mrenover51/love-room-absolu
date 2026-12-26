@@ -1,4 +1,5 @@
 "use client";
+import { publicFetch } from "@/lib/public/fetch";
 
 import { useEffect, useState } from "react";
 import { BookingFlow } from "./booking-flow";
@@ -18,9 +19,10 @@ export function ReservationEngine({ locale = "fr" }: { locale?: Locale }) {
     let attempts = 0;
     async function load() {
       try {
-        const response = await fetch("/api/booking-config", { cache: "no-store", signal: controller.signal });
+        const response = await publicFetch("/api/booking-config", controller.signal);
         if (!response.ok) throw new Error("BOOKING_CONFIG_UNAVAILABLE");
-        setConfig(await response.json() as Configuration);
+        const next = await response.json() as Configuration;
+        if (!controller.signal.aborted) setConfig(next);
       } catch {
         if (!controller.signal.aborted) {
           if (++attempts < 3) retry = setTimeout(load, attempts * 5000);

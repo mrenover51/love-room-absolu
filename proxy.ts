@@ -44,4 +44,4 @@ export async function proxy(request:NextRequest){
   if(await maintenanceEnabled())return NextResponse.rewrite(new URL("/maintenance",request.url));
   return NextResponse.next();
 }
-export const config={matcher:["/admin/:path*","/((?!api|_next/|images/|videos/|fonts/|favicon.ico|robots.txt|sitemap.xml|manifest.webmanifest|icon|apple-icon|opengraph-image|maintenance|sw.js|media/|llms(?:-full)?\\.txt|[^/]+\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|css|js|mp4|webm|pdf)$).*)"]};
+export const config={matcher:["/admin/:path*","/((?!api|_next/|images/|videos/|fonts/|favicon.ico|robots.txt|google2f4a617027920e9f\\.html$|sitemap.xml|manifest.webmanifest|icon|apple-icon|opengraph-image|maintenance|sw.js|media/|llms(?:-full)?\\.txt|[^/]+\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|css|js|mp4|webm|pdf)$).*)"]};

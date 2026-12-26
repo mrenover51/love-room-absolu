@@ -56,9 +56,13 @@ export function localizedPath(locale: Locale, route: TranslatedRoute) {
   return `/${locale}${localizedSlugs[route]?.[locale] ?? translatedRoutes[route]}`;
 }
 
+// Immutable lookup shared by proxy validation and localized routing.
+const sectionRoutes = new Map(locales.map(locale => [locale, new Map(
+  (Object.keys(translatedRoutes) as TranslatedRoute[]).map(route =>
+    [(localizedSlugs[route]?.[locale] ?? translatedRoutes[route]).slice(1), route] as const),
+)]));
 export function routeForLocalizedSection(locale: Locale, section: string): TranslatedRoute | null {
-  const suffix=`/${section}`;
-  return (Object.keys(translatedRoutes) as TranslatedRoute[]).find((route)=>(localizedSlugs[route]?.[locale]??translatedRoutes[route])===suffix)??null;
+  return section ? sectionRoutes.get(locale)?.get(section) ?? null : null;
 }
 
 export function localizedSections(locale: Locale) {

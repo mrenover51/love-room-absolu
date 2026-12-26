@@ -1,0 +1,4 @@
+import {readFileSync,readdirSync,writeFileSync,mkdirSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+const files=readdirSync('reports').filter(x=>x.endsWith('.json'));const before=new Map(files.map(x=>[x,readFileSync('reports/'+x)]));mkdirSync('reports/phase2/audits',{recursive:true});let failed=false;
+try{for(const name of ['validate-structured-data','validate-internal-mesh','seo-audit','performance-audit','i18n-seo-audit','release-audit','audit-fluid-build']){const r=spawnSync(process.execPath,[`scripts/${name}.mjs`],{env:process.env,encoding:'utf8',windowsHide:true});writeFileSync(`reports/phase2/audits/${name}.log`,(r.stdout??'')+(r.stderr??''));console.log(name,r.status);if(r.status!==0)failed=true;}}finally{for(const [f,data]of before){const current=readFileSync('reports/'+f);if(!current.equals(data)){writeFileSync('reports/phase2/audits/'+f,current);writeFileSync('reports/'+f,data);}}}process.exitCode=failed?1:0;
