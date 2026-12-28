@@ -9,6 +9,16 @@ const require=createRequire(import.meta.url);
 require('next/dist/server/node-environment-baseline');
 const {unstable_doesMiddlewareMatch}=require('next/experimental/testing/server');
 const paths=['/api/reservation-request','/api/stripe/create-checkout-session','/api/gifts/checkout','/api/contact','/api/admin/calendar/move','/admin/demandes-reservation','/admin/actions','/fr/reservation'];
+
+test('controlled cutover admits only the existing authenticated GET sync cron while approvals stay frozen',()=>{
+ assert.equal(blocksIcalRelease('/api/cron/sync-calendars','GET','1',true),false);
+ assert.equal(blocksIcalRelease('/api/cron/sync-calendars','GET','1'),true);
+ for(const method of ['POST','PATCH','DELETE','OPTIONS'])assert.equal(blocksIcalRelease('/api/cron/sync-calendars',method,'1',true),true);
+ for(const p of [...paths,'/api/ical/sync','/api/ical/test','/api/cron/guest-communications','/api/cron/sync-calendars-extra'])assert.equal(blocksIcalRelease(p,'POST','1',true),true,p);
+ const route=readFileSync('app/api/cron/sync-calendars/route.ts','utf8');
+ assert.ok(route.indexOf('if(!authorized(request))') < route.indexOf('await syncAllCalendars('));
+ assert.match(route,/timingSafeEqual/);
+});
 test('release fence blocks mutation entries, server actions and GET producers; disabled fence changes nothing',()=>{
  for(const p of paths){assert.equal(blocksIcalRelease(p,'POST','1'),true,p);assert.equal(blocksIcalRelease(p,'PATCH','1'),true,p);assert.equal(blocksIcalRelease(p,'POST',undefined),false,p);}
  for(const p of ['/api/ical/test','/api/ical/sync/','/api/ical/import','/api/cron/sync-calendars','/api/cron/guest-communications','/api/cron/expire-reservation-requests'])assert.equal(blocksIcalRelease(p,'GET','1'),true,p);

@@ -89,7 +89,11 @@ test("PostgreSQL local: safe iCal reconciliation and independent disappearance o
     await sync(events.slice(0,2),"2026-12-07T05:03:00Z");
     const retry=await sync(events.slice(0,2),"2026-12-07T05:04:00Z");assert.equal(retry.cancelled,0);
     assert.equal((await db.query("select consecutive_count n from public.calendar_missing_observations where ical_uid='fixture-2'")).rows[0].n,1);
-    const independent=await sync(events.slice(0,2),"2026-12-07T05:19:00Z");assert.equal(independent.cancelled,1);
+    const sameDay=await sync(events.slice(0,2),"2026-12-07T05:19:00Z");assert.equal(sameDay.cancelled,0);
+    const independent=await sync(events.slice(0,2),"2026-12-08T05:19:00Z");assert.equal(independent.cancelled,0);
+    assert.equal(independent.decision,"manual_customer_review_required");
+    assert.equal((await db.query("select status from public.reservations where ical_uid='fixture-2'")).rows[0].status,"confirmed");
+    assert.equal((await db.query("select consecutive_count n from public.calendar_missing_observations where ical_uid='fixture-2'")).rows[0].n,2);
     // A suspect/failed source cannot serve as verification even if it succeeded before.
     await db.query("update public.calendar_sources set enabled=true,status='error',last_successful_sync=now(),suspicious_snapshot=true where provider='booking'");
     const {rows:[{id:admin}]}=await db.query("insert into auth.users values(gen_random_uuid()) returning id");

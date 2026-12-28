@@ -6,6 +6,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { parseIcal, type CalendarSource } from "@/lib/booking/ical";
 import { getCalendarSourceDefinitions } from "@/lib/calendar/sources";
 import { classifyImportedCalendarEvent } from "@/lib/calendar/event-kind";
+import { isHealthySync } from "@/lib/calendar/health";
 
 export type SyncResult = {
   source: CalendarSource;
@@ -91,9 +92,12 @@ async function assertPublicDns(rawUrl: string) {
     throw new Error("ICAL_URL_DNS_FORBIDDEN");
 }
 
-async function downloadCalendarOnce(rawUrl: string, source: CalendarSource) {
+type FetchLease = { expiresAt: number; serverRemainingMs: number; started: number };
+async function downloadCalendarOnce(rawUrl: string, source: CalendarSource, lease: FetchLease) {
   const url = validateCalendarUrl(rawUrl);
   await assertPublicDns(url);
+  if (Date.now() >= lease.expiresAt - 1000 || Date.now() - lease.started >= lease.serverRemainingMs - 1000)
+    throw new Error("ICAL_FETCH_WINDOW_EXPIRED");
   const response = await fetch(url, {
     cache: "no-store",
     redirect: "error",
@@ -131,11 +135,28 @@ async function downloadCalendarOnce(rawUrl: string, source: CalendarSource) {
 }
 
 const downloads = new Map<string, ReturnType<typeof downloadCalendarOnce>>();
+const providerDownloads = new Map<string, ReturnType<typeof downloadCalendarOnce>>();
 export async function downloadCalendar(rawUrl: string, source: CalendarSource) {
-  const key = createHash("sha256").update(rawUrl).digest("hex");
-  const previous = downloads.get(key); if (previous) return (await previous).map(event=>({...event,source}));
-  const task = downloadCalendarOnce(rawUrl, source); downloads.set(key, task);
-  try { return (await task).map(event=>({...event,source})); } finally { downloads.delete(key); }
+  validateCalendarUrl(rawUrl);
+  const key = createHash("sha256").update(rawUrl.trim()).digest("hex");
+  const providerKey = `${source}:${key}`;
+  const pending = providerDownloads.get(providerKey); if (pending) return pending;
+  const task = (async () => {
+    const started = Date.now();
+    const { data, error } = await createAdminClient().rpc("claim_calendar_fetch", {p_provider:source,p_url_sha256:key});
+    const claim = data as {allowed?:boolean;expiresAt?:string;serverNow?:string}|null;
+    if (error || typeof claim?.allowed !== "boolean") throw new Error("ICAL_FETCH_BUDGET_UNAVAILABLE");
+    if (!claim.allowed) throw new Error("ICAL_DAILY_FETCH_LIMIT");
+    const expiresAt = Date.parse(claim.expiresAt ?? ""), serverNow = Date.parse(claim.serverNow ?? "");
+    if (!Number.isFinite(expiresAt) || !Number.isFinite(serverNow)) throw new Error("ICAL_FETCH_BUDGET_UNAVAILABLE");
+    const shared = downloads.get(key);
+    if (shared) return (await shared).map(event=>({...event,source}));
+    const fetchTask = downloadCalendarOnce(rawUrl, source, {expiresAt,serverRemainingMs:expiresAt-serverNow,started});
+    downloads.set(key, fetchTask);
+    try { return (await fetchTask).map(event=>({...event,source})); } finally { downloads.delete(key); }
+  })();
+  providerDownloads.set(providerKey,task);
+  try { return await task; } finally { providerDownloads.delete(providerKey); }
 }
 const externalReference = (source: CalendarSource, uid: string) =>
   `EXT-${source.slice(0, 3).toUpperCase()}-${createHash("sha256").update(uid).digest("hex").slice(0, 12).toUpperCase()}`;
@@ -158,13 +179,16 @@ async function syncExternalCalendarOnce(
     db = createAdminClient();
   try {
     const incoming = await downloadCalendar(url, source),
-      now = new Date().toISOString();
+      // Capture request start: a slow older download must not overwrite a newer
+      // committed snapshot from another instance after waiting for the SQL lock.
+      now = new Date(started).toISOString();
     const events = incoming.map((event) => ({
       uid: event.uid,
       start: event.start,
       end: event.end,
       summary: event.summary,
       kind: classifyImportedCalendarEvent(event.summary),
+      sourceFingerprint: createHash("sha256").update(url.trim()).digest("hex"),
       cancelled: event.cancelled,
       reference: externalReference(source, event.uid),
       email: `ical-${createHash("sha256").update(`${source}:${event.uid}`).digest("hex").slice(0, 16)}@invalid.local`,
@@ -174,6 +198,14 @@ async function syncExternalCalendarOnce(
       p_events: events,
       p_synced_at: now,
     });
+    if (error?.message?.includes("ICAL_STALE_SNAPSHOT") || error?.message?.includes("ICAL_SOURCE_CHANGED")) {
+      await db.from("sync_logs").insert({source,status:"skipped",sync_trigger:trigger,
+        provider:source,events_count:incoming.length,reconciliation_decision:"stale_snapshot_ignored",
+        duration_ms:Date.now()-started});
+      return {source,status:"skipped",events:incoming.length,imported:0,updated:0,cancelled:0,
+        conflicts:0,previousActive:0,missing:0,missingPercentage:0,protected:0,suspicious:false,
+        decision:"stale_snapshot_ignored",durationMs:Date.now()-started};
+    }
     if (error || !data) throw new Error("ICAL_DATABASE_TRANSACTION_FAILED");
     const counts = data as TransactionResult;
     const result = {
@@ -213,15 +245,20 @@ async function syncExternalCalendarOnce(
       duration_ms: result.durationMs,
     });
     if (result.imported || result.updated || result.cancelled || result.conflicts || result.suspicious) await recordNotification(
-      "success",
-      "Synchronisation rÃ©ussie",
-      `${source} : ${incoming.length} rÃ©servation(s) traitÃ©e(s).`,
+      isHealthySync(result) ? "success" : "error",
+      isHealthySync(result) ? "Synchronisation réussie" : "Réconciliation iCal bloquée",
+      `${source} : ${incoming.length} événement(s) traité(s), ${result.protected} protégé(s).`,
     );
     return result;
   } catch (error) {
     const message =
         error instanceof Error ? error.message : "ICAL_UNKNOWN_ERROR",
       durationMs = Date.now() - started;
+    if (message === "ICAL_DAILY_FETCH_LIMIT" || message === "ICAL_FETCH_WINDOW_EXPIRED") {
+      return {source,status:"skipped",events:0,imported:0,updated:0,cancelled:0,conflicts:0,
+        previousActive:0,missing:0,missingPercentage:0,protected:0,suspicious:false,
+        decision:message === "ICAL_DAILY_FETCH_LIMIT" ? "daily_fetch_limit" : "fetch_window_expired",durationMs};
+    }
     const { count: protectedCount } = await db
       .from("calendar_blocks")
       .select("id", { count: "exact", head: true })

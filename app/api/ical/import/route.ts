@@ -1,3 +1,4 @@
+import { isHealthySync } from "@/lib/calendar/health";
 import { z } from "zod";
 import { isAdminRequest } from "@/lib/admin/api-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -34,7 +35,7 @@ export async function POST(request: Request) {
     if (body.action === "save") return Response.json({ ok: true, saved: true });
     const result = await syncExternalCalendar(provider, url, "individual");
     return Response.json(result, {
-      status: result.status === "ok" ? 200 : 502,
+      status: result.status !== "ok" ? 502 : isHealthySync(result) ? 200 : 207,
     });
   } catch (error) {
     return Response.json(
