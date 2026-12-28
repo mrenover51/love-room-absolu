@@ -1,4 +1,5 @@
 import {readSharedMaintenance,writeSharedMaintenance} from "@/lib/security/maintenance-cache";
+import {blocksIcalRelease} from "@/lib/security/ical-release-barrier";
 import type {NextRequest} from "next/server";
 import {NextResponse} from "next/server";
 import {createClient} from "@supabase/supabase-js";
@@ -34,6 +35,11 @@ async function maintenanceEnabled() {
   try { return await maintenanceCheck; } finally { maintenanceCheck=undefined; }
 }
 export async function proxy(request:NextRequest){
+  if(blocksIcalRelease(request.nextUrl.pathname,request.method,process.env.ICAL_RELEASE_FREEZE))
+    return NextResponse.json({error:"Maintenance temporaire des opérations de réservation.",code:"ICAL_RELEASE_FROZEN"},{status:503,headers:{"retry-after":"120","cache-control":"private, no-store"}});
+  // Only explicitly matched mutation APIs enter Proxy. No maintenance SQL/Redis
+  // lookup on API paths; public availability and webhooks retain their hot paths.
+  if(request.nextUrl.pathname.startsWith("/api/"))return NextResponse.next();
   if(request.nextUrl.pathname.startsWith("/admin"))return updateSession(request);
   if(request.nextUrl.pathname==="/maintenance")return NextResponse.next();
   const segments=request.nextUrl.pathname.split("/").filter(Boolean),localizedLocale=segments[0];
@@ -44,4 +50,4 @@ export async function proxy(request:NextRequest){
   if(await maintenanceEnabled())return NextResponse.rewrite(new URL("/maintenance",request.url));
   return NextResponse.next();
 }
-export const config={matcher:["/admin/:path*","/((?!api|_next/|images/|videos/|fonts/|favicon.ico|robots.txt|google2f4a617027920e9f\\.html$|sitemap.xml|manifest.webmanifest|icon|apple-icon|opengraph-image|maintenance|sw.js|media/|llms(?:-full)?\\.txt|[^/]+\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|css|js|mp4|webm|pdf)$).*)"]};
+export const config={matcher:["/admin/:path*","/api/reservation-request","/api/stripe/create-checkout-session","/api/gifts/checkout","/api/contact","/api/admin/:path*","/api/ical/:path*","/api/cron/:path*","/((?!api|_next/|images/|videos/|fonts/|favicon.ico|robots.txt|google2f4a617027920e9f\\.html$|sitemap.xml|manifest.webmanifest|icon|apple-icon|opengraph-image|maintenance|sw.js|media/|llms(?:-full)?\\.txt|[^/]+\\.(?:png|jpe?g|webp|avif|gif|svg|ico|woff2?|ttf|css|js|mp4|webm|pdf)$).*)"]};
