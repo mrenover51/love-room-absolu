@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import ts from 'typescript';
 import {blocksIcalRelease} from '../lib/security/ical-release-barrier.ts';
-import {unstable_doesMiddlewareMatch} from 'next/experimental/testing/server.js';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+// Match Next's Node bootstrap before its server test helpers create async stores.
+require('next/dist/server/node-environment-baseline');
+const {unstable_doesMiddlewareMatch}=require('next/experimental/testing/server');
 const paths=['/api/reservation-request','/api/stripe/create-checkout-session','/api/gifts/checkout','/api/contact','/api/admin/calendar/move','/admin/demandes-reservation','/admin/actions','/fr/reservation'];
 test('release fence blocks mutation entries, server actions and GET producers; disabled fence changes nothing',()=>{
  for(const p of paths){assert.equal(blocksIcalRelease(p,'POST','1'),true,p);assert.equal(blocksIcalRelease(p,'PATCH','1'),true,p);assert.equal(blocksIcalRelease(p,'POST',undefined),false,p);}
