@@ -14,6 +14,15 @@ import type { Locale } from "@/lib/i18n/config";
 import { bookingCopy, intlLocale } from "@/lib/i18n/booking";
 const localIso = (date: Date) =>
   `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+const syncNotice: Record<Locale,string> = {
+  fr:"Certaines disponibilités nécessitent une confirmation. Contactez-nous avant de réserver.",
+  en:"Some availability needs confirmation. Please contact us before booking.",
+  de:"Einige Verfügbarkeiten müssen bestätigt werden. Bitte kontaktieren Sie uns vor der Buchung.",
+  nl:"Sommige beschikbaarheid moet worden bevestigd. Neem vóór het boeken contact met ons op.",
+  it:"Alcune disponibilità richiedono conferma. Contattaci prima di prenotare.",
+  es:"Algunas disponibilidades necesitan confirmación. Contáctanos antes de reservar.",
+  pt:"Algumas disponibilidades precisam de confirmação. Contacte-nos antes de reservar.",
+};
 export function DateRangePicker({
   checkIn,
   checkOut,
@@ -44,6 +53,7 @@ export function DateRangePicker({
     [ranges, setRanges] = useState<DateRange[]>([]),
     [error, setError] = useState(""),
     [loading, setLoading] = useState(true);
+  const [syncWarning,setSyncWarning] = useState(false);
   useEffect(() => {
     let active = true;
     const controller = new AbortController();
@@ -58,7 +68,7 @@ export function DateRangePicker({
       );
     publicFetch(`/api/availability?from=${from}&to=${to}`, controller.signal)
       .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then((data) => { if (active) setRanges(data.ranges); })
+      .then((data) => { if (active) { setRanges(data.ranges); setSyncWarning(data.externalCalendarWarning === true); } })
       .catch(() => { if (active) setError(copy.calendar.loadError); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; controller.abort(); };
@@ -118,6 +128,7 @@ export function DateRangePicker({
   const firstArrival = minimumArrivalDate(minimumAdvanceDays, today);
   return (
     <section aria-labelledby="calendar-title" aria-busy={loading}>
+      {syncWarning && <p role="status" className="mb-4 rounded-lg border border-amber-300/30 bg-amber-950/30 p-3 text-sm text-amber-100">{syncNotice[locale]}</p>}
       <div className="mb-6 flex items-center justify-between">
         <button
           type="button"

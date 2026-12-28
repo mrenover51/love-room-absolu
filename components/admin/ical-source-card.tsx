@@ -1,4 +1,6 @@
 "use client";
+import { calendarHealthLabel } from "@/lib/calendar/health";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 import {
@@ -19,6 +21,8 @@ type Result = {
   conflicts?: number;
   error?: string;
   saved?: boolean;
+  suspicious?: boolean;
+  protected?: number;
 };
 export function IcalSourceCard({
   provider,
@@ -47,6 +51,7 @@ export function IcalSourceCard({
   reconciliationBlocked: boolean;
   protectedCount: number;
 }) {
+  const router = useRouter();
   const reduced = useReducedMotion(),
     [url, setUrl] = useState(initialUrl),
     [busy, setBusy] = useState<"test" | "save" | "sync" | null>(null),
@@ -70,6 +75,7 @@ export function IcalSourceCard({
         data = (await response.json()) as Result;
       if (!response.ok) throw new Error(data.error ?? "ICAL_REQUEST_FAILED");
       setResult(data);
+      if(action === "sync") router.refresh();
     } catch (error) {
       setResult({
         error: error instanceof Error ? error.message : "Erreur inconnue",
@@ -92,18 +98,14 @@ export function IcalSourceCard({
           <h2 className="mt-1 font-heading text-2xl">{name}</h2>
         </div>
         <span
-          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] ${status === "ok" ? "bg-emerald-400/10 text-emerald-300" : status === "error" ? "bg-rose-400/10 text-rose-300" : "bg-white/5 text-white/40"}`}
+          className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] ${status === "ok" && !suspiciousSnapshot && !reconciliationBlocked && protectedCount === 0 ? "bg-emerald-400/10 text-emerald-300" : status === "error" ? "bg-rose-400/10 text-rose-300" : "bg-white/5 text-white/40"}`}
         >
-          {status === "ok" ? (
+          {status === "ok" && !suspiciousSnapshot && !reconciliationBlocked && protectedCount === 0 ? (
             <CheckCircle2 className="size-3" />
           ) : (
             <TriangleAlert className="size-3" />
           )}
-          {status === "ok"
-            ? "OK"
-            : status === "error"
-              ? "Erreur"
-              : "À configurer"}
+          {calendarHealthLabel({status, suspicious_snapshot:suspiciousSnapshot, reconciliation_blocked:reconciliationBlocked, protected_count:protectedCount})}
         </span>
       </div>
       {suspiciousSnapshot && (
@@ -192,7 +194,7 @@ export function IcalSourceCard({
       {(result || lastError) && (
         <p
           aria-live="polite"
-          className={`mt-4 rounded-xl border p-3 text-xs ${result?.error || (!result && lastError) ? "border-rose-400/20 bg-rose-400/[.06] text-rose-200" : "border-emerald-400/20 bg-emerald-400/[.06] text-emerald-200"}`}
+          className={`mt-4 rounded-xl border p-3 text-xs ${result?.error || result?.suspicious || (result?.protected ?? 0) > 0 || (!result && lastError) ? "border-rose-400/20 bg-rose-400/[.06] text-rose-200" : "border-emerald-400/20 bg-emerald-400/[.06] text-emerald-200"}`}
         >
           {result
             ? result.error
@@ -201,7 +203,9 @@ export function IcalSourceCard({
                 ? "URL enregistrée."
                 : result.valid
                   ? `Calendrier valide · ${result.events ?? 0} événement(s)`
-                  : `Synchronisation terminée · ${result.imported ?? 0} ajoutée(s), ${result.updated ?? 0} mise(s) à jour, ${result.conflicts ?? 0} conflit(s)`
+                  : result.suspicious || (result.protected ?? 0) > 0
+                    ? "Réconciliation bloquée : dates conservées par sécurité."
+                    : `Synchronisation terminée · ${result.imported ?? 0} ajoutée(s), ${result.updated ?? 0} mise(s) à jour, ${result.conflicts ?? 0} conflit(s)`
             : `Erreur de synchronisation ${name} : ${lastError}`}
         </p>
       )}

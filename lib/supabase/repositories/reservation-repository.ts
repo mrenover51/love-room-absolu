@@ -97,10 +97,10 @@ export class SupabaseReservationRepository {
       { data: external, error: externalError },
     ] = await Promise.all([
       this.db
-        .from("reservations")
+        .from("calendar_effective_reservations")
         .select("id")
-        .lt("check_in", checkOut)
-        .gt("check_out", checkIn)
+        .lt("effective_check_in", checkOut)
+        .gt("effective_check_out", checkIn)
         .or(
           `status.eq.confirmed,and(status.eq.pending_payment,payment_expires_at.gt.${now})`,
         )
@@ -125,7 +125,7 @@ export class SupabaseReservationRepository {
   }
   async findAvailabilityConflict(checkIn: string, checkOut: string, excludeReservationId?: string) {
     const now = new Date().toISOString();
-    let reservations = this.db.from("reservations").select("id,check_in,check_out,source").lt("check_in", checkOut).gt("check_out", checkIn).or(`status.eq.confirmed,and(status.eq.pending_payment,payment_expires_at.gt.${now})`).limit(1);
+    let reservations = this.db.from("calendar_effective_reservations").select("id,check_in:effective_check_in,check_out:effective_check_out,source").lt("effective_check_in", checkOut).gt("effective_check_out", checkIn).or(`status.eq.confirmed,and(status.eq.pending_payment,payment_expires_at.gt.${now})`).limit(1);
     if (excludeReservationId) reservations = reservations.neq("id", excludeReservationId);
     const [{data:r,error:re},{data:b,error:be},{data:c,error:ce}] = await Promise.all([
       reservations,
@@ -146,8 +146,8 @@ export class SupabaseReservationRepository {
       { data: external, error: externalError },
     ] = await Promise.all([
       this.db
-        .from("reservations")
-        .select("check_in,check_out")
+        .from("calendar_effective_reservations")
+        .select("check_in:effective_check_in,check_out:effective_check_out")
         .or(
           `status.eq.confirmed,and(status.eq.pending_payment,payment_expires_at.gt.${now})`,
         ),

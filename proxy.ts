@@ -35,7 +35,7 @@ async function maintenanceEnabled() {
   try { return await maintenanceCheck; } finally { maintenanceCheck=undefined; }
 }
 export async function proxy(request:NextRequest){
-  if(blocksIcalRelease(request.nextUrl.pathname,request.method,process.env.ICAL_RELEASE_FREEZE))
+  if(blocksIcalRelease(request.nextUrl.pathname,request.method,process.env.ICAL_RELEASE_FREEZE,process.env.ICAL_RELEASE_SYNC_ALLOWED === "1"))
     return NextResponse.json({error:"Maintenance temporaire des opérations de réservation.",code:"ICAL_RELEASE_FROZEN"},{status:503,headers:{"retry-after":"120","cache-control":"private, no-store"}});
   // Only explicitly matched mutation APIs enter Proxy. No maintenance SQL/Redis
   // lookup on API paths; public availability and webhooks retain their hot paths.

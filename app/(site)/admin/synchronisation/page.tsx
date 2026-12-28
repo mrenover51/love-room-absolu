@@ -339,12 +339,12 @@ export default async function Synchronisation() {
                   <td className="capitalize">{log.source} · {log.sync_trigger}</td>
                   <td
                     className={
-                      log.status === "success"
+                      log.status === "success" && !log.suspicious_snapshot
                         ? "text-emerald-300"
                         : "text-rose-300"
                     }
                   >
-                    {log.status === "success" ? "OK" : "Erreur"}
+                    {log.status === "skipped" ? "Snapshot obsolète ignoré" : log.suspicious_snapshot ? "Réconciliation bloquée" : log.status === "success" ? "Synchronisation réussie" : "Erreur"}
                   </td>
                   <td>{log.duration_ms ?? 0} ms</td>
                   <td>

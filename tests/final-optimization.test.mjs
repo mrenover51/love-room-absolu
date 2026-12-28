@@ -109,7 +109,8 @@ test("iCal imports: identical concurrent downloads coalesce and oversize streams
   const {downloadCalendar}=load("lib/calendar/sync.ts",{
     "server-only":{},"node:crypto":await import("node:crypto"),"node:net":await import("node:net"),
     "node:dns/promises":{lookup:async()=>[{address:"8.8.8.8"}]},
-    "@/lib/supabase/admin":{},"@/lib/calendar/sources":{},"@/lib/calendar/event-kind":{},
+    "@/lib/supabase/admin":{createAdminClient:()=>({rpc:async()=>({data:{allowed:true,serverNow:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString()},error:null})})},"@/lib/calendar/sources":{},"@/lib/calendar/event-kind":{},
+    "@/lib/calendar/health":await import("../lib/calendar/health.ts"),
     "@/lib/booking/ical":{parseIcal:(_content,source)=>{parses++;return[{source,uid:"fixture",start:"2030-01-01",end:"2030-01-02"}];}},
   });
   const previous=global.fetch;
