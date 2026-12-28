@@ -7,7 +7,7 @@ const code=ts.transpileModule(readFileSync('lib/calendar/sync.ts','utf8'),{compi
 const lease=()=>({allowed:true,serverNow:new Date().toISOString(),expiresAt:new Date(Date.now()+3600000).toISOString()});
 async function loader(rpc,network){
  const exports={};const deps={'server-only':{},'node:crypto':await import('node:crypto'),'node:net':await import('node:net'),
- 'node:dns/promises':{lookup:async()=>[{address:'203.0.113.1'}]},'@/lib/supabase/admin':{createAdminClient:()=>({rpc,from:()=>assert.fail('No source health write expected')})},
+ 'node:dns/promises':{lookup:async()=>[{address:'203.0.113.1'}]},'@/lib/supabase/admin':{createAdminClient:()=>({rpc,from:name=>{assert.equal(name,'sync_logs','No source health write expected');return{insert:async row=>{assert.equal(row.status,'skipped');assert.equal(row.downloaded_count,0);return{error:null};}};}})},
  '@/lib/booking/ical':{parseIcal:()=>[]},'@/lib/calendar/sources':{},'@/lib/calendar/event-kind':{},'@/lib/calendar/health':{isHealthySync:()=>false}};
  new Function('require','exports','fetch',code)(name=>{assert.ok(name in deps,name);return deps[name];},exports,network);return exports;
 }

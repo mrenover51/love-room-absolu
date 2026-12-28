@@ -15,6 +15,8 @@ import { IcalSourceCard } from "@/components/admin/ical-source-card";
 import { SyncSubmit } from "@/components/admin/sync-submit";
 import { resolveCalendarConflict, syncCalendarsNow } from "./actions";
 import { siteConfig } from "@/lib/site-config";
+import {readCalendarQuota} from "@/lib/calendar/quota";
+import {skippedSyncMessage} from "@/lib/calendar/sync-presentation";
 
 type SourceRow = {
   provider: string;
@@ -83,6 +85,7 @@ export default async function Synchronisation() {
   const booking = source("booking"),
     airbnb = source("airbnb");
   const protectedDatesCount = booking.protected_count + airbnb.protected_count;
+  const [bookingQuota,airbnbQuota] = await Promise.all([readCalendarQuota("booking"),readCalendarQuota("airbnb")]);
   const reservationConflictCount =
     conflicts?.filter((conflict) => conflict.conflict_kind === "reservation_conflict").length ?? 0;
   const legacyConflictCount = (conflicts?.length ?? 0) - reservationConflictCount;
@@ -166,6 +169,8 @@ export default async function Synchronisation() {
           enabled={booking.enabled}
           lastAttempt={lastAttempt("booking")}
           lastSync={booking.last_successful_sync}
+          lastDownload={booking.last_sync}
+          quota={bookingQuota}
           count={booking.imported_count}
           status={booking.status}
           lastError={booking.last_error}
@@ -180,6 +185,8 @@ export default async function Synchronisation() {
           enabled={airbnb.enabled}
           lastAttempt={lastAttempt("airbnb")}
           lastSync={airbnb.last_successful_sync}
+          lastDownload={airbnb.last_sync}
+          quota={airbnbQuota}
           count={airbnb.imported_count}
           status={airbnb.status}
           lastError={airbnb.last_error}
@@ -191,7 +198,7 @@ export default async function Synchronisation() {
       <section className="mt-6 grid gap-4 sm:grid-cols-3">
         <article className="rounded-[1.5rem] border border-emerald-400/15 bg-emerald-400/[.04] p-5">
           <ShieldCheck className="size-5 text-emerald-300" />
-          <p className="mt-4 text-xs text-white/45">Dates protégées par sécurité iCal</p>
+          <p className="mt-4 text-xs text-white/45">Objets protégés par sécurité iCal</p>
           <p className="mt-1 font-heading text-3xl text-emerald-200">{protectedDatesCount}</p>
           <p className="mt-2 text-[11px] leading-5 text-white/35">Ces blocs restent indisponibles tant que la réconciliation est suspecte.</p>
         </article>
@@ -339,12 +346,12 @@ export default async function Synchronisation() {
                   <td className="capitalize">{log.source} · {log.sync_trigger}</td>
                   <td
                     className={
-                      log.status === "success" && !log.suspicious_snapshot
+                      log.status === "skipped" ? "text-orange-200" : log.status === "success" && !log.suspicious_snapshot
                         ? "text-emerald-300"
                         : "text-rose-300"
                     }
                   >
-                    {log.status === "skipped" ? "Snapshot obsolète ignoré" : log.suspicious_snapshot ? "Réconciliation bloquée" : log.status === "success" ? "Synchronisation réussie" : "Erreur"}
+                    {log.status === "skipped" ? "Tentative ignorée" : log.suspicious_snapshot ? "Réconciliation bloquée" : log.status === "success" ? "Synchronisation réussie" : "Erreur"}
                   </td>
                   <td>{log.duration_ms ?? 0} ms</td>
                   <td>
@@ -352,7 +359,7 @@ export default async function Synchronisation() {
                   </td>
                   <td>{log.conflict_count ?? 0}</td>
                   <td className="max-w-56 truncate text-rose-200/70">
-                    {log.suspicious_snapshot
+                    {log.status === "skipped" ? skippedSyncMessage(log.reconciliation_decision) : log.suspicious_snapshot
                       ? `Réconciliation bloquée · ${log.missing_percentage ?? 0}% absent · ${log.reconciliation_decision}`
                       : log.error_message ?? "—"}
                   </td>
