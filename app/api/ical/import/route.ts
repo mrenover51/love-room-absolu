@@ -1,4 +1,5 @@
-import { isHealthySync } from "@/lib/calendar/health";
+import {readCalendarQuota} from "@/lib/calendar/quota";
+import {individualSyncHttpStatus} from "@/lib/calendar/sync-presentation";
 import { z } from "zod";
 import { isAdminRequest } from "@/lib/admin/api-auth";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -34,8 +35,9 @@ export async function POST(request: Request) {
     if (saveError) throw new Error("ICAL_SOURCE_SAVE_FAILED");
     if (body.action === "save") return Response.json({ ok: true, saved: true });
     const result = await syncExternalCalendar(provider, url, "individual");
-    return Response.json(result, {
-      status: result.status !== "ok" ? 502 : isHealthySync(result) ? 200 : 207,
+    return Response.json({...result, quota:await readCalendarQuota(provider)}, {
+      status: individualSyncHttpStatus(result),
+      headers: {"cache-control":"private, no-store"},
     });
   } catch (error) {
     return Response.json(

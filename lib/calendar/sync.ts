@@ -1,4 +1,4 @@
-﻿import "server-only";
+import "server-only";
 import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import { lookup } from "node:dns/promises";
@@ -38,6 +38,15 @@ type TransactionResult = {
   decision: string;
 };
 export type SyncTrigger = "individual" | "sync-all" | "cron" | "api";
+async function recordSkippedAttempt(source: CalendarSource, trigger: SyncTrigger, message: string, durationMs: number) {
+  const {error} = await createAdminClient().from("sync_logs").insert({
+    source, provider:source, status:"skipped", sync_trigger:trigger,
+    events_count:0, downloaded_count:0, validated_count:0,
+    reconciliation_decision:message === "ICAL_DAILY_FETCH_LIMIT" ? "daily_fetch_limit" : "fetch_window_expired",
+    error_code:message, duration_ms:durationMs, suspicious_snapshot:false,
+  });
+  if(error) throw new Error("ICAL_ATTEMPT_LOG_FAILED");
+}
 const MAX_ICAL_BYTES = 2_000_000;
 const MAX_EVENTS = 500;
 
@@ -255,6 +264,7 @@ async function syncExternalCalendarOnce(
         error instanceof Error ? error.message : "ICAL_UNKNOWN_ERROR",
       durationMs = Date.now() - started;
     if (message === "ICAL_DAILY_FETCH_LIMIT" || message === "ICAL_FETCH_WINDOW_EXPIRED") {
+      await recordSkippedAttempt(source, trigger, message, durationMs);
       return {source,status:"skipped",events:0,imported:0,updated:0,cancelled:0,conflicts:0,
         previousActive:0,missing:0,missingPercentage:0,protected:0,suspicious:false,
         decision:message === "ICAL_DAILY_FETCH_LIMIT" ? "daily_fetch_limit" : "fetch_window_expired",durationMs};
@@ -350,8 +360,16 @@ export async function syncAllCalendars(trigger: SyncTrigger = "sync-all") {
 }
 
 export async function testCalendar(source: CalendarSource, url: string) {
-  const started = Date.now(),
-    events = await downloadCalendar(url, source);
+  const started = Date.now();
+  let events;
+  try {events = await downloadCalendar(url, source);} catch(error) {
+    const message=error instanceof Error?error.message:"ICAL_TEST_FAILED";
+    if(message === "ICAL_DAILY_FETCH_LIMIT" || message === "ICAL_FETCH_WINDOW_EXPIRED") {
+      await recordSkippedAttempt(source,"individual",message,Date.now()-started);
+      return {source,status:"skipped",decision:message === "ICAL_DAILY_FETCH_LIMIT"?"daily_fetch_limit":"fetch_window_expired"};
+    }
+    throw error;
+  }
   return {
     source,
     valid: true,

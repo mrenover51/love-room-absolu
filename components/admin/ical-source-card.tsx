@@ -1,5 +1,7 @@
 "use client";
 import { calendarHealthLabel } from "@/lib/calendar/health";
+import type {CalendarQuota} from "@/lib/calendar/quota";
+import {skippedSyncMessage} from "@/lib/calendar/sync-presentation";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -23,6 +25,8 @@ type Result = {
   saved?: boolean;
   suspicious?: boolean;
   protected?: number;
+  decision?: string;
+  quota?: CalendarQuota;
 };
 export function IcalSourceCard({
   provider,
@@ -31,6 +35,8 @@ export function IcalSourceCard({
   enabled,
   lastAttempt,
   lastSync,
+  lastDownload,
+  quota,
   count,
   status,
   lastError,
@@ -44,6 +50,8 @@ export function IcalSourceCard({
   enabled: boolean;
   lastAttempt: string | null;
   lastSync: string | null;
+  lastDownload: string | null;
+  quota: CalendarQuota;
   count: number;
   status: string;
   lastError: string | null;
@@ -75,7 +83,7 @@ export function IcalSourceCard({
         data = (await response.json()) as Result;
       if (!response.ok) throw new Error(data.error ?? "ICAL_REQUEST_FAILED");
       setResult(data);
-      if(action === "sync") router.refresh();
+      if(action !== "test" || data.status === "skipped") router.refresh();
     } catch (error) {
       setResult({
         error: error instanceof Error ? error.message : "Erreur inconnue",
@@ -171,10 +179,14 @@ export function IcalSourceCard({
           </dd>
         </div>
         <div>
-          <dt className="text-white/35">Dernière synchronisation réussie</dt>
+          <dt className="text-white/35">Dernière réconciliation entièrement saine</dt>
           <dd className="mt-1 text-white/65">
             {lastSync ? new Date(lastSync).toLocaleString("fr-FR") : "—"}
           </dd>
+        </div>
+        <div>
+          <dt className="text-white/35">Dernier téléchargement réussi</dt>
+          <dd className="mt-1 text-white/65">{lastDownload ? new Date(lastDownload).toLocaleString("fr-FR") : "—"}</dd>
         </div>
         <div>
           <dt className="text-white/35">Réservations importées</dt>
@@ -187,11 +199,20 @@ export function IcalSourceCard({
           </dd>
         </div>
         <div>
-          <dt className="text-white/35">Dates protégées</dt>
+          <dt className="text-white/35">Objets iCal protégés</dt>
           <dd className="mt-1 text-white/65">{protectedCount}</dd>
         </div>
       </dl>
-      {(result || lastError) && (
+      <div className="mt-4 rounded-xl border border-white/10 p-3 text-xs text-white/65" aria-live="polite">
+        {(() => {const current=result?.quota ?? quota;return <>
+          <p>Quota de récupérations iCal : {current.used === null ? "indisponible" : `${current.used}/${current.limit}`} · jour UTC {current.utcDay}</p>
+          <p className="mt-1">{current.used === null ? "Disponibilité du quota inconnue ; aucun test automatique ne sera lancé." : current.used >= current.limit ? `Prochaine possibilité : ${new Date(current.resetsAt).toLocaleString("fr-FR")} (nouveau jour UTC).` : "Synchronisation possible dans le quota restant."}</p>
+          <p className="mt-1">Réinitialisation normale : {new Date(current.resetsAt).toLocaleString("fr-FR")}. Les tests consomment aussi ce quota.</p>
+        </>;})()}
+      </div>
+      {result?.status === "skipped" && <p aria-live="polite" className="mt-4 rounded-xl border border-orange-400/25 p-3 text-xs text-orange-100">{skippedSyncMessage(result.decision)}</p>}
+      {lastError && <p className="mt-4 text-xs text-rose-200">Alerte conservée : {lastError}</p>}
+      {result && result.status !== "skipped" && (
         <p
           aria-live="polite"
           className={`mt-4 rounded-xl border p-3 text-xs ${result?.error || result?.suspicious || (result?.protected ?? 0) > 0 || (!result && lastError) ? "border-rose-400/20 bg-rose-400/[.06] text-rose-200" : "border-emerald-400/20 bg-emerald-400/[.06] text-emerald-200"}`}
