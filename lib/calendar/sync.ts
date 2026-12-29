@@ -270,7 +270,7 @@ async function syncExternalCalendarOnce(
         decision:message === "ICAL_DAILY_FETCH_LIMIT" ? "daily_fetch_limit" : "fetch_window_expired",durationMs};
     }
     const { count: protectedCount } = await db
-      .from("calendar_blocks")
+      .from("calendar_active_blocks")
       .select("id", { count: "exact", head: true })
       .eq("provider", source)
       .in("status", ["confirmed", "blocked"]);

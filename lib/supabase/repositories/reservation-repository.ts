@@ -112,7 +112,7 @@ export class SupabaseReservationRepository {
         .gt("end_date", checkIn)
         .limit(1),
       this.db
-        .from("calendar_blocks")
+        .from("calendar_active_blocks")
         .select("id")
         .in("provider", ["booking", "airbnb"])
         .in("status", ["confirmed", "blocked"])
@@ -130,7 +130,7 @@ export class SupabaseReservationRepository {
     const [{data:r,error:re},{data:b,error:be},{data:c,error:ce}] = await Promise.all([
       reservations,
       this.db.from("blocked_dates").select("start_date,end_date,source,external_uid").lt("start_date",checkOut).gt("end_date",checkIn).limit(10),
-      this.db.from("calendar_blocks").select("start_date,end_date,provider").in("provider",["booking","airbnb"]).in("status",["confirmed","blocked"]).lt("start_date",checkOut).gt("end_date",checkIn).limit(1),
+      this.db.from("calendar_active_blocks").select("start_date,end_date,provider").in("provider",["booking","airbnb"]).in("status",["confirmed","blocked"]).lt("start_date",checkOut).gt("end_date",checkIn).limit(1),
     ]);
     if(re||be||ce)throw new Error("AVAILABILITY_READ_FAILED");
     const reservation=r?.[0];if(reservation)return{source:`réservation ${reservation.source}`,start:reservation.check_in,end:reservation.check_out};
@@ -153,7 +153,7 @@ export class SupabaseReservationRepository {
         ),
       this.db.from("blocked_dates").select("start_date,end_date"),
       this.db
-        .from("calendar_blocks")
+        .from("calendar_active_blocks")
         .select("start_date,end_date")
         .in("provider", ["booking", "airbnb"])
         .in("status", ["confirmed", "blocked"]),

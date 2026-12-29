@@ -10,3 +10,16 @@ export function skippedSyncMessage(decision?: string) {
   if (decision === "stale_snapshot_ignored") return "Instantané obsolète ignoré : les données plus récentes sont conservées.";
   return "Synchronisation ignorée : aucun changement appliqué.";
 }
+
+export function simpleReconciliationMessage(decision?: string | null) {
+  switch (decision) {
+    case "snapshot_accepted": return "Occupations externes actualisées";
+    case "empty_snapshot_review": return "Flux vide : occupations précédentes conservées";
+    case "technical_variation_review": return "Retrait technique important : preuve et décision requises";
+    case "independent_snapshot_pending": return "Retrait technique en attente d’un second constat quotidien indépendant";
+    case "external_reservation_review": return "Réservation externe absente ou déplacée : occupation conservée";
+    case "reservation_overlap_review": return "Chevauchement de réservations à vérifier : occupations conservées";
+    case "owner_decision_conflict": return "Événement incompatible avec une décision manuelle : protection conservée";
+    default: return null;
+  }
+}

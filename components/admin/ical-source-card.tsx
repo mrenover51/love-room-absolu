@@ -189,7 +189,7 @@ export function IcalSourceCard({
           <dd className="mt-1 text-white/65">{lastDownload ? new Date(lastDownload).toLocaleString("fr-FR") : "—"}</dd>
         </div>
         <div>
-          <dt className="text-white/35">Réservations importées</dt>
+          <dt className="text-white/35">Événements du dernier flux traité</dt>
           <dd className="mt-1 text-white/65">{count}</dd>
         </div>
         <div>
