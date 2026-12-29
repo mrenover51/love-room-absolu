@@ -14,7 +14,7 @@ const getCalendarData=cache(async()=>{
     db.from("reservation_requests").select("id,date_arrivee,date_depart,prenom,nom,prix_calcule,statut,expires_at").lt("date_arrivee",to).gt("date_depart",from).in("statut",["new","accepted","pending_payment"]),
     db.from("blocked_dates").select("id,start_date,end_date,source,reason").lt("start_date",to).gt("end_date",from).order("start_date"),
     db.from("pricing").select("weekday,price").order("weekday"),db.from("seasonal_prices").select("id,name,start_date,end_date,price,active").order("start_date"),db.from("settings").select("key,value").in("key",["minimum_nights","maximum_nights"]),
-    db.from("calendar_blocks").select("id,provider,ical_uid,start_date,end_date,status,object_kind,reconciliation_state").lt("start_date",to).gt("end_date",from).in("status",["confirmed","blocked"]),
+    db.from("calendar_active_blocks").select("id,provider,ical_uid,start_date,end_date,status,object_kind,reconciliation_state").lt("start_date",to).gt("end_date",from).in("status",["confirmed","blocked"]),
     db.from("calendar_sources").select("provider,status,suspicious_snapshot,reconciliation_blocked,protected_count,last_successful_sync").in("provider",["booking","airbnb"]),
   ]);
   if(results.some(result=>result.error)) throw new Error("ADMIN_CALENDAR_READ_FAILED");

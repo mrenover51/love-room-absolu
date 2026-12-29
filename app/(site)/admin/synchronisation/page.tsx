@@ -16,7 +16,7 @@ import { SyncSubmit } from "@/components/admin/sync-submit";
 import { resolveCalendarConflict, syncCalendarsNow } from "./actions";
 import { siteConfig } from "@/lib/site-config";
 import {readCalendarQuota} from "@/lib/calendar/quota";
-import {skippedSyncMessage} from "@/lib/calendar/sync-presentation";
+import {skippedSyncMessage,simpleReconciliationMessage} from "@/lib/calendar/sync-presentation";
 
 type SourceRow = {
   provider: string;
@@ -41,6 +41,8 @@ export default async function Synchronisation() {
     { data: logs },
     { data: conflicts },
     { count: exportedCount },
+    { data: simpleControl },
+    { data: simpleStates },
   ] = await Promise.all([
     db
       .from("calendar_sources")
@@ -56,15 +58,18 @@ export default async function Synchronisation() {
       .order("created_at", { ascending: false })
       .limit(50),
     db
-      .from("calendar_conflicts")
+      .from("calendar_current_conflicts")
       .select("id,provider,start_date,end_date,created_at,resolution_note,conflict_kind,object_a_key,object_b_key")
       .eq("status", "open")
       .order("created_at", { ascending: false }),
     db
       .from("reservations")
       .select("id", { count: "exact", head: true })
+      .in("provider", ["site", "manual"])
       .gte("check_out", today)
       .in("status", ["confirmed", "pending_payment"]),
+    db.from("calendar_simple_control").select("active,activated_at").eq("id",true).single(),
+    db.from("calendar_simple_state").select("provider,candidate_reason"),
   ]);
   const source = (provider: "booking" | "airbnb") =>
     (sources ?? ([] as SourceRow[])).find(
@@ -103,6 +108,10 @@ export default async function Synchronisation() {
           </form>
         }
       />
+      {simpleControl?.active && <aside className="mb-6 rounded-xl border border-white/10 p-4 text-xs leading-6 text-white/65">
+        <p>Les imports actualisent uniquement les occupations externes. L’historique archivé et les décisions manuelles sont conservés. La reconstruction initiale ne modifie aucune date de dernière synchronisation saine.</p>
+        {simpleStates?.filter(state=>state.candidate_reason).map(state=><p key={state.provider} className="text-orange-200">{state.provider} : {simpleReconciliationMessage(state.candidate_reason) ?? state.candidate_reason}</p>)}
+      </aside>}
       <section className="grid gap-5 xl:grid-cols-[.8fr_1.2fr]">
         <article className="rounded-[1.5rem] border border-white/[.08] bg-[#121212] p-5 shadow-xl sm:p-6">
           <div className="flex items-center gap-3">
@@ -324,7 +333,7 @@ export default async function Synchronisation() {
                   "Plateforme / origine",
                   "État",
                   "Durée",
-                  "Réservations",
+                  "Occupations externes",
                   "Conflits",
                   "Erreur",
                 ].map((label, keyIndex) => (
@@ -360,8 +369,8 @@ export default async function Synchronisation() {
                   <td>{log.conflict_count ?? 0}</td>
                   <td className="max-w-56 truncate text-rose-200/70">
                     {log.status === "skipped" ? skippedSyncMessage(log.reconciliation_decision) : log.suspicious_snapshot
-                      ? `Réconciliation bloquée · ${log.missing_percentage ?? 0}% absent · ${log.reconciliation_decision}`
-                      : log.error_message ?? "—"}
+                      ? simpleReconciliationMessage(log.reconciliation_decision) ?? `Réconciliation bloquée · ${log.missing_percentage ?? 0}% absent · ${log.reconciliation_decision}`
+                      : simpleReconciliationMessage(log.reconciliation_decision) ?? log.error_message ?? "—"}
                   </td>
                 </tr>
               ))}
