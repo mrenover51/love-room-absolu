@@ -86,7 +86,7 @@ test("D/E — une erreur HTTP ou de parsing n'altère pas l'état", () => {
 });
 
 test("F — un calendar_block Booking actif participe à la disponibilité", () => {
-  assert.match(repository, /from\("calendar_blocks"\)/);
+  assert.match(repository, /from\("calendar_active_blocks"\)/);
   assert.match(repository, /\.in\("status", \["confirmed", "blocked"\]\)/);
 });
 
@@ -102,7 +102,7 @@ test("H — demandes manuelles et validation utilisent les mêmes gardes", () =>
   const manual = read("lib/booking/manual-request-service.ts");
   assert.match(manual, /reservations\.isAvailable/);
   assert.match(manual, /repository\.create/);
-  assert.match(repository, /calendar_blocks/);
+  assert.match(repository, /calendar_active_blocks/);
   assert.match(migration, /create_checkout_reservation/);
 });
 
